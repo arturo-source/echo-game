@@ -87,5 +87,26 @@ pub fn with_keys(text: Text, l: Lang, pad: bool) -> str {
     let throw = if pad { "RT" } else if es { "clic (o E)" } else { "click (or E)" }
     let restart = if pad { "Y" } else { "R" }
     let raw = if es { text.es.clone() } else { text.en.clone() }
-    raw.replace("<walk>", walk).replace("<sneak-do>", "$hold $sneak").replace("<sneak>", sneak).replace("<whistle>", whistle).replace("<throw>", throw).replace("<restart>", restart)
+    // A mano, y no con `replace`: su búsqueda vectorial hace fallar a Clang 19 en WebAssembly con BLOOD_CPU=generic.
+    let out = ""
+    let from: u64 = 0
+    for i in 0..raw.len() {
+        if raw.byte(i) == '<' {
+            out.push(raw[from..i])
+            from = i
+        } else if raw.byte(i) == '>' {
+            match raw[from..i + 1] {
+                "<walk>" => out.push(walk)
+                "<sneak-do>" => out.push("$hold $sneak")
+                "<sneak>" => out.push(sneak)
+                "<whistle>" => out.push(whistle)
+                "<throw>" => out.push(throw)
+                "<restart>" => out.push(restart)
+                _ => out.push(raw[from..i + 1])
+            }
+            from = i + 1
+        }
+    }
+    out.push(raw[from..raw.len()])
+    out
 }
