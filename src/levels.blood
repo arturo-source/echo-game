@@ -1,12 +1,15 @@
 /// Los niveles, dibujados. Cada mapa mide 32x17 baldosas.
 ///
-///   #  pared      .  piedra     ,  hierba (amortigua y seca)     =  chapa (retumba)
-///   ~  agua       %  abismo     C  cristal: se abre con un ruido fuerte y cercano
+///   #  pared      .  piedra     ,  hierba (amortigua)            =  chapa (retumba)
+///   %  abismo     C  cristal: se abre un rato con un ruido fuerte y cercano
+///   G  reja: solo la abre la campana, y ya no se cierra
 ///   @  inicio     X  salida     o  piedra suelta     *  voz perdida     B  campana
 ///   L  oyente     P  oyente que patrulla hasta la `p` más cercana
 ///   M  imitador   S  durmiente
 ///
 /// Quien ocupa una casilla pisa el mismo suelo que su vecina de la izquierda.
+/// La salida no se abre hasta recoger la voz. En los textos, `<sneak>` y compañía se cambian por la
+/// tecla o el botón que toque.
 namespace echo
 
 pub struct Level {
@@ -15,6 +18,8 @@ pub struct Level {
     pub hint2: Text
     pub voice: Text
     pub stones: u32
+    /// Lo que se presenta en la ficha del principio, y lleva su nombre escrito en el mapa.
+    pub things: [Thing; 3]
     pub map: [str; 17]
 }
 
@@ -26,7 +31,7 @@ const BLANK: Text = Text { en: "", es: "" }
 pub fn title_map(l: Lang) -> Level { match l { .English => TITLE_EN, .Spanish => TITLE_ES } }
 
 const TITLE_EN: Level = Level {
-    name: BLANK, hint: BLANK, hint2: BLANK, voice: BLANK, stones: 0
+    name: BLANK, hint: BLANK, hint2: BLANK, voice: BLANK, stones: 0, things: [.Nothing, .Nothing, .Nothing]
     map: [
         "################################",
         "#..............................#",
@@ -49,7 +54,7 @@ const TITLE_EN: Level = Level {
 }
 
 const TITLE_ES: Level = Level {
-    name: BLANK, hint: BLANK, hint2: BLANK, voice: BLANK, stones: 0
+    name: BLANK, hint: BLANK, hint2: BLANK, voice: BLANK, stones: 0, things: [.Nothing, .Nothing, .Nothing]
     map: [
         "################################",
         "#..............................#",
@@ -78,26 +83,27 @@ pub const LEVELS: [Level; 10] = [
             es: "Abre los oídos"
         }
         hint: Text {
-            en: "WASD or arrows to walk. There is no light here: steps make sound, and sound is sight."
-            es: "WASD o flechas para andar. Aquí no hay luz: cada paso suena, y lo que suena se ve."
+            en: "Look for the lost voice, the pink speech bubble."
+            es: "Busca la voz perdida: el bocadillo rosa."
         }
         hint2: Text {
-            en: "Hold SPACE to whistle. The longer you hold, the further it carries."
-            es: "Mantén ESPACIO para silbar. Cuanto más aguantes, más lejos llega."
+            en: "There is no light here. Only what makes a sound can be seen."
+            es: "Aquí no hay luz. Solo se ve lo que suena."
         }
         voice: Text {
             en: "«The light didn't go out. They ate it.»"
             es: "«La luz no se apagó. Se la comieron.»"
         }
         stones: 0
+        things: [.You, .Voice, .Crystal]
         map: [
             "################################",
             "################################",
             "###@....########################",
             "###.....####.......#####.....###",
             "###.....####.#####.#####.....###",
-            "###..........#####.......##..###",
-            "###......###.#####.#####.##..###",
+            "###.....C....#####.......##..###",
+            "###....#.###.#####.#####.##..###",
             "########.###.......#####.....###",
             "########.###############.....###",
             "###......##############...######",
@@ -116,35 +122,36 @@ pub const LEVELS: [Level; 10] = [
             es: "El suelo que no contesta"
         }
         hint: Text {
-            en: "Click to throw a stone: it rings where it lands. (Or face a way and hold E.)"
-            es: "Clic para lanzar una piedra: donde cae, suena. (O apunta andando y mantén E.)"
+            en: "Mind the edges: whistle or throw a stone to see where you step."
+            es: "Cuidado con los bordes: silba o lanza una piedra para ver dónde pisas."
         }
         hint2: Text {
-            en: "Some gaps swallow sound. And everything else. R to restart."
-            es: "Hay huecos que se tragan el sonido. Y todo lo demás. R para reiniciar."
+            en: "The black gaps swallow sound. And everything else."
+            es: "Los huecos negros se tragan el sonido. Y todo lo demás."
         }
         voice: Text {
             en: "«I counted to three, waiting to hear the bottom. I'm still counting.»"
             es: "«Conté hasta tres esperando oír el fondo. Sigo contando.»"
         }
         stones: 4
+        things: [.Stone, .Bell, .Abyss]
         map: [
             "################################",
             "#@....%%%%.........#############",
-            "#.....%%%%.%%%%%%%.#.......o...#",
+            "#.....%%B%.%%%%%%%.#.......o...#",
             "#.o...%%%%.%%%%%%%.#.%%%%%%%%%.#",
-            "#..........%%%%%%%...%%%%%%%%%.#",
+            "#.....G....%%%%%%%...%%%%%%%%%.#",
             "######%%%%%%%%%%%%%%%%%%%%%%...#",
             "######%%%%%%%%%%%%%%%%%%%%%%..##",
-            "#........%%%%%%%%%%%%%%%%%%..###",
-            "#.%%%%%%.%%%%%%...........%.####",
-            "#.%%%%%%...%%%%.%%%%%%%%%.%.####",
-            "#.%%%*%%%%.%%%%.%%%%%%%%%...####",
-            "#.%%%.%%%%.%%%%.%%%%%%%%%%%%####",
-            "#.%%%.%%%%.......%%%%%%%%%%%%%##",
-            "#.%%%.....%%%%%%.....%%%%%%%%%##",
-            "#.%%%%%%%.%%%%%%%%%%.%%%%%.X..##",
-            "#.........%%%%%%%%%%..........##",
+            "#########%%%%%%%%%%%%%%%%%%..###",
+            "#########%%%%%%...........%.####",
+            "#########%%%%%%.%%%%%%%%%.%.####",
+            "#########%%%%%%.%%%%%%%%%...####",
+            "#########%%%%%%.%%%%%%%%%%%%####",
+            "##########*......%%%%%%%%%%%%%##",
+            "################.....%%%%%%%%%##",
+            "####################.%%%%%.X..##",
+            "####################..........##",
             "################################",
         ]
     },
@@ -154,34 +161,35 @@ pub const LEVELS: [Level; 10] = [
             es: "Algo respira"
         }
         hint: Text {
-            en: "It is blind, but if your wave touches it, it heard you. SHIFT to tiptoe."
-            es: "Es ciego, pero si tu onda lo toca, te ha oído. MAYÚS para andar de puntillas."
+            en: "Tiptoe with <sneak> when you see it breathe. Never let your wave touch it."
+            es: "Ve de puntillas con <sneak> cuando lo veas respirar. Que tu onda no lo toque."
         }
         hint2: Text {
-            en: "It goes to the noise, not to you. A well-thrown stone is a lie."
-            es: "Irá al lugar del ruido, no a ti. Una piedra bien lanzada es una mentira."
+            en: "It goes to the noise, not to you."
+            es: "Irá al lugar del ruido, no a ti."
         }
         voice: Text {
             en: "«They breathe when you breathe, so you won't notice.»"
             es: "«Respiran a la vez que tú para que no los notes.»"
         }
-        stones: 3
+        stones: 0
+        things: [.Listener, .Nothing, .Nothing]
         map: [
             "################################",
-            "################################",
             "#......#########################",
-            "#.@....####...............######",
-            "#......####.##.......##...######",
-            "#...o.......##.......##...######",
-            "#......####...............######",
-            "#......####......L............##",
-            "###########...............###.##",
-            "###########.##.......##...###.##",
-            "###########.##.......##...###.##",
-            "###########...............###.##",
-            "######*.....###############...##",
-            "###########################.####",
-            "####################........X.##",
+            "#......#########################",
+            "#.@......................#######",
+            "#......######.##########.#######",
+            "#......######L##########.#######",
+            "######################L..#######",
+            "########################.#######",
+            "##.....#################.#######",
+            "##.......................#######",
+            "##.*...#########################",
+            "##.....#########L###############",
+            "###.############.#########....##",
+            "###.........................X.##",
+            "##########################....##",
             "################################",
             "################################",
         ]
@@ -192,8 +200,8 @@ pub const LEVELS: [Level; 10] = [
             es: "Hierba"
         }
         hint: Text {
-            en: "Grass drinks footsteps. On it they barely hear you, and you barely see."
-            es: "La hierba se bebe los pasos. Sobre ella casi no te oyen, y casi no ves."
+            en: "The straight way is stone, and it sounds. Go around on the grass."
+            es: "El camino recto es de piedra, y suena. Rodea por la hierba."
         }
         hint2: Text {
             en: "Whistle before you go in, and keep the map in your head."
@@ -203,24 +211,25 @@ pub const LEVELS: [Level; 10] = [
             en: "«We buried the little bells here. That is why it grows.»"
             es: "«Aquí enterramos las campanillas. Por eso crece.»"
         }
-        stones: 2
+        stones: 0
+        things: [.Grass, .Nothing, .Nothing]
         map: [
             "################################",
-            "#@..#####################......#",
-            "#...####,,,,,,,,,,,,,####......#",
-            "#...,,,,,,,,,,,,,,,,,,,,,......#",
-            "#...####,,,,.....,,,,####...*..#",
-            "########,,,,..L..,,,,####......#",
-            "########,,,,.....,,,,###########",
+            "################################",
+            "########,,,,,,,,,,,,,####......#",
+            "#.....##,,,,,,,,,,,,,####...*..#",
+            "#.....##,,.........,,####......#",
+            "#.@...........L................#",
+            "#.....##,,.........,,####......#",
+            "#.....##,,,,,,,,,,,,,###########",
             "########,,,,,,,,,,,,,###########",
             "####...........#################",
             "####.######.,,,#################",
             "####.######.,,,,,,,,......######",
             "####.######.......,,,.L...######",
-            "####o######..............,######",
+            "####.######..............,######",
             "###########.......,,,.....######",
             "###########.......,,,,,,,,,,,X##",
-            "################################",
             "################################",
         ]
     },
@@ -230,8 +239,8 @@ pub const LEVELS: [Level; 10] = [
             es: "Chapa"
         }
         hint: Text {
-            en: "Metal booms under your feet. It also booms under a stone."
-            es: "El metal retumba bajo tus pies. También retumba bajo una piedra."
+            en: "One of them blocks the way. Throw a stone onto the metal, across the void."
+            es: "Uno tapa el paso. Lanza una piedra a la chapa, al otro lado del vacío."
         }
         hint2: Text {
             en: "If there has to be noise, let something else make it, somewhere else."
@@ -242,60 +251,62 @@ pub const LEVELS: [Level; 10] = [
             es: "«Construimos con hierro para oírlos llegar. Ellos nos oyeron antes.»"
         }
         stones: 2
+        things: [.Metal, .Nothing, .Nothing]
         map: [
             "################################",
-            "################################",
-            "#....########..................#",
-            "#.@..########..,,,,,,,,,,,,,,..#",
-            "#....########..,............,..#",
-            "#.oo.==========,............,..#",
-            "#....########..,...L........,..#",
-            "#....########..,............,..#",
-            "#....########..,............,..#",
-            "####.########..,,,,,,,,,,,,,,..#",
-            "####.########..........L.......#",
-            "####.########..======##..##..###",
-            "####.########..======##.,,,.####",
-            "#*...########..======##.,,,.####",
-            "#######################..,X..###",
+            "##########===###################",
+            "##########===................###",
+            "########%%%%%#########L#####.###",
+            "#.....##%%%%%#########.#####.###",
+            "#.....##%%%%%#########.#####.###",
+            "#.@...........===......#####.###",
+            "#.....######################.###",
+            "#..oo.##############........*..#",
+            "####################...........#",
+            "####################===========#",
+            "####################===========#",
+            "####################...........#",
+            "####################....L......#",
+            "###X...........................#",
             "################################",
             "################################",
         ]
     },
     Level {
         name: Text {
-            en: "Puddle"
-            es: "Charco"
+            en: "The rounds"
+            es: "La ronda"
         }
         hint: Text {
-            en: "Water splashes loudly, and then you drip: you give yourself away even standing still."
-            es: "El agua salpica fuerte, y al salir goteas: te delatas incluso quieto."
+            en: "Hide in a side niche, stay still, and let it walk past."
+            es: "Métete en un hueco lateral, quédate quieto y deja que pase de largo."
         }
         hint2: Text {
-            en: "Grass dries your feet much faster than patience does."
-            es: "La hierba seca los pies mucho antes que la paciencia."
+            en: "If you do not move, you make no sound."
+            es: "Si no te mueves, no suenas."
         }
         voice: Text {
-            en: "«Water remembers where you stepped. And it tells anyone who asks.»"
-            es: "«El agua recuerda dónde pisaste. Y se lo cuenta a cualquiera.»"
+            en: "«I always walk the same way. That is how I know I never arrived.»"
+            es: "«Ando siempre el mismo camino. Así sé que no he llegado.»"
         }
-        stones: 2
+        stones: 0
+        things: [.Patrol, .Nothing, .Nothing]
         map: [
             "################################",
-            "#@...######......~~~~......#####",
-            "#....######......~~~~..P...#####",
-            "#................~~~~.....,,,..#",
-            "#....######......~~~~.....,,,..#",
-            "#.o..######......~~~~......###.#",
-            "##########.......~~~~..p...###.#",
-            "##########~~~~~~~~~~~~~~~~~###.#",
-            "##########~~~~~~~~~~~~~~~~~###.#",
-            "#####....#~~~~~~~~~~~~~~~~~###.#",
-            "#####.*..~~~~~~~~~####......##.#",
-            "#####....#########..........##.#",
-            "##################.L........##.#",
-            "####........................##.#",
-            "####.X.........................#",
+            "################################",
+            "###########################....#",
+            "#.....#######.#####.#######..*.#",
+            "#.....#######.#####.#######....#",
+            "#.@......p..............P......#",
+            "#.....#####################....#",
+            "#.....#####################....#",
+            "############################.###",
+            "##....######################.###",
+            "##.......p..............P....###",
+            "##.X..########.#####.###########",
+            "##....########.#####.###########",
+            "################################",
+            "################################",
             "################################",
             "################################",
         ]
@@ -306,18 +317,19 @@ pub const LEVELS: [Level; 10] = [
             es: "La campana"
         }
         hint: Text {
-            en: "A bell lights up everything. And everything that hears comes to the bell."
-            es: "Una campana lo ilumina todo. Y todo lo que oye acude a la campana."
+            en: "Ring the bell with a stone. The gate opens, and they all go to the bell."
+            es: "Toca la campana con una piedra. Se abre la reja, y todos van a la campana."
         }
         hint2: Text {
-            en: "A stone can ring it from afar, across the void."
-            es: "Una piedra puede tocarla desde lejos, por encima del vacío."
+            en: "While they are up there, they are not down here."
+            es: "Mientras están allí arriba, no están aquí abajo."
         }
         voice: Text {
             en: "«We rang it to come home. Now they ring it for dinner.»"
             es: "«La tocábamos para volver a casa. Ahora la tocan para cenar.»"
         }
         stones: 2
+        things: [.Bell, .Nothing, .Nothing]
         map: [
             "################################",
             "#@...%%%%%%.....################",
@@ -325,7 +337,7 @@ pub const LEVELS: [Level; 10] = [
             "#.o..%%%%%%.....################",
             "#....%%%%%%.....################",
             "##.##########.##################",
-            "##.##########.##################",
+            "##G##########.##################",
             "##.##########.##################",
             "##.....................#########",
             "######....................######",
@@ -344,8 +356,8 @@ pub const LEVELS: [Level; 10] = [
             es: "El imitador"
         }
         hint: Text {
-            en: "It doesn't bite. It repeats. A second later it says what it heard, from where it is."
-            es: "No muerde. Repite. Un segundo después, lo que oye lo dice él, desde donde está."
+            en: "One of them blocks the way. Whistle long, close to the parrot, and it will be called."
+            es: "Uno tapa el paso. Silba largo cerca del loro: él lo llamará por ti."
         }
         hint2: Text {
             en: "No stones today. You have a second mouth."
@@ -356,22 +368,23 @@ pub const LEVELS: [Level; 10] = [
             es: "«Le enseñé mi nombre. Ahora me llama por las noches.»"
         }
         stones: 0
+        things: [.Mimic, .Nothing, .Nothing]
         map: [
             "################################",
-            "#@.....#########...............#",
-            "#......#########..M............#",
-            "#......#########...............#",
-            "#..............................#",
-            "#......####.####...............#",
-            "###########.####...............#",
-            "###########.#########.##########",
-            "####........#########.##########",
-            "####.######...........##########",
-            "####.######...L.......##########",
-            "####.######...........##########",
-            "#*...######............#########",
-            "######################.#########",
-            "#####X.................#########",
+            "#######...M...##################",
+            "#######.......................##",
+            "#######%%%%%%%#########L#####.##",
+            "#.....#%%%%%%%#########.#####.##",
+            "#.....#%%%%%%%#########.#####.##",
+            "#.@.....................#####.##",
+            "#.....#######################.##",
+            "#.....#######################.##",
+            "#########################......#",
+            "#########################......#",
+            "################L########....*.#",
+            "####.....#######.########......#",
+            "####.X.....................#####",
+            "####.....#######################",
             "################################",
             "################################",
         ]
@@ -382,18 +395,19 @@ pub const LEVELS: [Level; 10] = [
             es: "Cristal y sueño"
         }
         hint: Text {
-            en: "Crystal gives way if you shout up close, and it soon shuts again."
-            es: "El cristal se aparta si le gritas de cerca, y tarda poco en volver a cerrarse."
+            en: "It sleeps in the doorway. Wake it with a stone thrown far from you."
+            es: "Duerme en mitad del paso. Despiértalo con una piedra lanzada lejos de ti."
         }
         hint2: Text {
-            en: "The sleeper ignores your steps. A loud noise looses it like an arrow."
-            es: "El que duerme ni se inmuta con tus pasos. Un ruido fuerte lo lanza como una flecha."
+            en: "It ignores your steps. A loud noise looses it like an arrow."
+            es: "Ni se inmuta con tus pasos. Un ruido fuerte lo lanza como una flecha."
         }
         voice: Text {
             en: "«It sleeps where it falls. Choose well where you wake it.»"
             es: "«Duerme donde cae. Elegid bien dónde lo despertáis.»"
         }
         stones: 2
+        things: [.Sleeper, .Crystal, .Nothing]
         map: [
             "################################",
             "#@....####.....................#",
@@ -403,9 +417,9 @@ pub const LEVELS: [Level; 10] = [
             "#.o...#############.############",
             "###################S############",
             "###################.############",
-            "#*..###########.........########",
+            "#*..###########......L..########",
             "#...###########.........########",
-            "##.############..L......########",
+            "##.############.........########",
             "##.............C........########",
             "###############.........########",
             "###############.....,,..C.....##",
@@ -432,18 +446,19 @@ pub const LEVELS: [Level; 10] = [
             es: "«Si alguien oye esto: contesta. Lo que sea. Contesta.»"
         }
         stones: 3
+        things: [.Voice, .Exit, .Nothing]
         map: [
             "################################",
             "#@..####......=======......#####",
-            "#...####......=======......#...#",
+            "#...####......=======.L....#...#",
             "#...,,,,......=======......C.*.#",
-            "#...####...L..=======...L..#...#",
+            "#...####...L..=======......#...#",
             "#.o.####......=======......#####",
             "###################...##########",
-            "###################.~.##########",
-            "###################~~~##########",
-            "##....%%%%.....####~~~...===####",
-            "##.M..%%%%..B..####.~....===####",
+            "###################.=.##########",
+            "###################===##########",
+            "##....%%%%.....####===...===####",
+            "##.M..%%%%..B..####.=....===####",
             "##....%%%%.......S.......===####",
             "##....%%%%.....####......===####",
             "##.......C.....#################",

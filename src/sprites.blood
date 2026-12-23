@@ -1,0 +1,151 @@
+/// Los dibujos, letra a letra: cada una es un color y el punto es transparente.
+namespace echo
+
+fn ink_of(ch: u8) -> Option<Rgb> {
+    match ch {
+        'w' => .Some(Rgb { r: 0.95, g: 0.98, b: 1.0 })
+        's' => .Some(Rgb { r: 0.98, g: 0.84, b: 0.7 })
+        'k' => .Some(Rgb { r: 0.05, g: 0.06, b: 0.12 })
+        'b' => .Some(Rgb { r: 0.42, g: 0.66, b: 0.95 })
+        'n' => .Some(Rgb { r: 0.24, g: 0.38, b: 0.66 })
+        'r' => .Some(Rgb { r: 1.0, g: 0.46, b: 0.36 })
+        'p' => .Some(Rgb { r: 1.0, g: 0.7, b: 0.88 })
+        'v' => .Some(Rgb { r: 0.72, g: 0.45, b: 1.0 })
+        'l' => .Some(Rgb { r: 0.46, g: 0.26, b: 0.74 })
+        'y' => .Some(Rgb { r: 1.0, g: 0.8, b: 0.3 })
+        'g' => .Some(Rgb { r: 0.4, g: 1.0, b: 0.68 })
+        'd' => .Some(Rgb { r: 0.1, g: 0.5, b: 0.3 })
+        'i' => .Some(Rgb { r: 0.56, g: 0.62, b: 0.72 })
+        'm' => .Some(Rgb { r: 0.16, g: 0.18, b: 0.24 })
+        _ => .None
+    }
+}
+
+/// Alguien con capucha y bufanda, mirando a la derecha.
+const WALKER: [str; 12] = [
+    "...bbbb....",
+    "..bbbbbbb..",
+    "..bbsssss..",
+    "..bbskssk..",
+    "..bbsssss..",
+    "...bbsss...",
+    "..rrrrrr...",
+    ".rrbbbbb...",
+    ".r.bbbbbn..",
+    "...bbbbbn..",
+    "...bbbbb...",
+    "...nnnnn...",
+]
+const LEGS_STILL: [str; 3] = ["...nn.nn...", "...nn.nn...", "...ww.ww..."]
+const LEGS_WIDE: [str; 3] = ["..nn..nn...", ".nn....nn..", ".ww....ww.."]
+const LEGS_SHUT: [str; 3] = ["....nnn....", "....nnn....", "....www...."]
+
+pub const BUBBLE: [str; 12] = [
+    "..ppppppppp..",
+    ".ppppppppppp.",
+    "ppppppppppppp",
+    "ppkkpkkpkkppp",
+    "ppkkpkkpkkppp",
+    "ppppppppppppp",
+    ".ppppppppppp.",
+    "..ppppppppp..",
+    "...ppp.......",
+    "...pp........",
+    "...p.........",
+    "...p.........",
+]
+
+pub const DOOR_OPEN: [str; 17] = [
+    "....ggggg....",
+    "..ggdddddgg..",
+    ".gdddddddddg.",
+    ".gdddwwwdddg.",
+    ".gddwwwwwddg.",
+    "ggddwwwwwddgg",
+    "ggdwwwwwwwdgg",
+    "ggdwwwwwwwdgg",
+    "ggdwwwwwwwdgg",
+    "ggdwwwwwwwdgg",
+    "ggdwwwwwwwdgg",
+    "ggdwwwwwwwdgg",
+    "ggdwwwwwwwdgg",
+    "ggdwwwwwwwdgg",
+    "ggdwwwwwwwdgg",
+    "ggggggggggggg",
+    "ggggggggggggg",
+]
+
+pub const DOOR_SHUT: [str; 17] = [
+    "....iiiii....",
+    "..iimmmmmii..",
+    ".immmmmmmmmi.",
+    ".immmmmmmmmi.",
+    ".immmyyymmmi.",
+    "iimmymmmymmii",
+    "iimmymmmymmii",
+    "iimyyyyyyymii",
+    "iimyyykyyymii",
+    "iimyyykyyymii",
+    "iimyyyyyyymii",
+    "iimmmmmmmmmii",
+    "iimmmmmmmmmii",
+    "iimmmmmmmmmii",
+    "iimmmmmmmmmii",
+    "iiiiiiiiiiiii",
+    "iiiiiiiiiiiii",
+]
+
+/// Un loro de perfil: lo que hace quien repite.
+const PARROT: [str; 16] = [
+    "....vvvv......",
+    "...vvvvvv.....",
+    "..vvvwwvvyy...",
+    "..vvvwkvvyyy..",
+    "..vvvvvvvyyyy.",
+    "..vvvvvvv..yy.",
+    "..vvvvvvvv.y..",
+    ".vvllvvrrv....",
+    ".vllllvrrrv...",
+    ".vlllllvrrv...",
+    ".vvllllvvrv...",
+    "..vvlllvvv....",
+    "..vvvllvv.....",
+    "..lv.y.y......",
+    ".lll.yy.yy....",
+    ".ll...........",
+]
+
+/// Dibuja con el centro en `(x, y)`; `flip` mira hacia el otro lado.
+pub fn sprite(mut px: [u32], rows: [str], x: f32, y: f32, scale: u64, flip: bool, alpha: f32) {
+    if alpha <= 0.0 { return }
+    let size = scale.to_f32()
+    for j in 0..rows.len() {
+        let n = rows[j].len()
+        for i in 0..n {
+            let ink = ink_of(rows[j].byte(if flip { n - 1 - i } else { i }))
+            let .Some(c) = ink else { continue }
+            let left = (x + (i.to_f32() - n.to_f32() * 0.5) * size).round()
+            let top = (y + (j.to_f32() - rows.len().to_f32() * 0.5) * size).round()
+            if left < 0.0 || top < 0.0 { continue }
+            for b in 0..scale {
+                for a in 0..scale { blend(mut px, left.to_u64() + a, top.to_u64() + b, c, alpha) }
+            }
+        }
+    }
+}
+
+/// La persona. `stride` es lo andado desde el último paso; sin él, está quieta.
+pub fn paint_walker(mut px: [u32], x: f32, y: f32, scale: u64, flip: bool, stride: Option<f32>, alpha: f32) {
+    let size = scale.to_f32()
+    sprite(mut px, WALKER, x, y - 2.5 * size, scale, flip, alpha)
+    let legs = match stride { .None => LEGS_STILL, .Some(d) => if d < STEP_EVERY * 0.5 { LEGS_WIDE } else { LEGS_SHUT } }
+    sprite(mut px, legs, x, y + 5.0 * size, scale, flip, alpha)
+}
+
+pub fn paint_parrot(mut px: [u32], x: f32, y: f32, scale: u64, alpha: f32) {
+    sprite(mut px, PARROT, x, y, scale, false, alpha)
+}
+
+pub fn paint_door(mut px: [u32], x: f32, y: f32, scale: u64, open: bool, alpha: f32) {
+    sprite(mut px, if open { DOOR_OPEN } else { DOOR_SHUT }, x, y, scale, false, alpha)
+}
