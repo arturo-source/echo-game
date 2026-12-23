@@ -37,17 +37,17 @@ jobs:
 
       - name: Package
         run: |
-          mkdir -p release/eco-linux-x86_64
-          cp dist/eco LICENSE THIRD-PARTY-NOTICES.md release/eco-linux-x86_64/
-          cp dist/eco.html release/
+          mkdir -p release/echo-linux-x86_64
+          cp dist/echo LICENSE THIRD-PARTY-NOTICES.md release/echo-linux-x86_64/
+          cp dist/echo.html release/
           cd release
-          tar czf eco-linux-x86_64.tar.gz eco-linux-x86_64
-          rm -r eco-linux-x86_64
-          sha256sum eco.html eco-linux-x86_64.tar.gz > SHA256SUMS.txt
+          tar czf echo-linux-x86_64.tar.gz echo-linux-x86_64
+          rm -r echo-linux-x86_64
+          sha256sum echo.html echo-linux-x86_64.tar.gz > SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v7
         with:
-          name: eco
+          name: echo
           path: release/
 
   publish:
@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: eco
+          name: echo
           path: release
 
       - name: Create the release
@@ -67,10 +67,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create "$GITHUB_REF_NAME" release/*
-          --repo "$GITHUB_REPOSITORY" --title "Eco $GITHUB_REF_NAME" --generate-notes
+          --repo "$GITHUB_REPOSITORY" --title "Echo $GITHUB_REF_NAME" --generate-notes
 
       - name: Prepare the web page
-        run: mkdir site && cp release/eco.html site/index.html
+        run: mkdir site && cp release/echo.html site/index.html
 
       # Served at https://arturo-source.github.io/echo-game/ once Pages is set to the gh-pages branch.
       - uses: peaceiris/actions-gh-pages@v4

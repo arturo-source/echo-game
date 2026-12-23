@@ -1,6 +1,6 @@
 /// El pintado, píxel a píxel y sin tarjeta gráfica: un terreno precalculado (`albedo`) que solo se
 /// ve donde la memoria de luz lo permite, y por encima los frentes de onda.
-namespace eco
+namespace echo
 
 pub const NIGHT: Rgb = Rgb { r: 0.012, g: 0.016, b: 0.03 }
 

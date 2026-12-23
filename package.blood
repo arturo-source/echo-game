@@ -1,11 +1,11 @@
-/// Eco: sigilo a oscuras donde el sonido es la única luz.
+/// Echo: sigilo a oscuras donde el sonido es la única luz.
 /// Se compila a WebAssembly sin importar nada del anfitrión: ni capacidades ni llamadas externas.
 Package {
-    name: "eco"
-    version: "0.1.0"
+    name: "echo"
+    version: "0.1.1"
     src: "src"
-    entry: "eco.root"
+    entry: "echo.root"
     caps: []
     test_caps: []
-    ffi: Ffi { symbols: ["eco_*"] }
+    ffi: Ffi { symbols: ["echo_*"] }
 }

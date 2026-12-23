@@ -1,6 +1,6 @@
 /// La simulación. No sabe nada de píxeles ni de altavoces: recibe mandos, avanza un sesentavo de
 /// segundo y deja ondas, luz y una cola de sonidos.
-namespace eco
+namespace echo
 
 @derive(Copy, Eq, Show)
 pub enum Tile { Wall, Stone, Grass, Metal, Water, Abyss, Crystal }

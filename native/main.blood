@@ -1,5 +1,5 @@
 /// El anfitrión de escritorio. Hace lo mismo que `web/host.js`: prestar pantalla, altavoz y mandos.
-namespace eco.native
+namespace echo.native
 
 /// Lo justo de SDL2. Los punteros opacos viajan como `u64`; cero es `NULL`.
 extern service Sdl {
@@ -123,9 +123,9 @@ pub fn Controls.take(mut c: Controls, e: [u32]) {
 
 /// Dónde vive el progreso: la carpeta de datos del usuario.
 fn save_dir() -> str needs { std.sys.Env } {
-    if std.sys.Env.var("XDG_DATA_HOME") is .Some(d) && !d.is_empty() { return "$d/eco" }
+    if std.sys.Env.var("XDG_DATA_HOME") is .Some(d) && !d.is_empty() { return "$d/echo" }
     let home = std.sys.Env.var("HOME") ?? "."
-    "$home/.local/share/eco"
+    "$home/.local/share/echo"
 }
 
 fn load(path: str) -> u32 needs { std.sys.Fs } {
@@ -148,7 +148,7 @@ fn store(dir: str, path: str, save: u32) needs { std.sys.Fs, std.sys.Stdio } {
         std.sys.Fs.make_dir_all(dir)?
         std.sys.Fs.write(path, std.bytes.of_str("$save"))?
     } catch {
-        std.sys.IoError { .. } => std.sys.Stdio.eprintln("eco: could not save progress to $path")
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("echo: could not save progress to $path")
     }
 }
 
@@ -156,8 +156,8 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let dir = save_dir()
     let path = "$dir/save"
     let saved = load(path)
-    let game = eco.Game.new(saved)
-    let pixels: Vec<u32> = Vec.filled(eco.VIEW_W * eco.VIEW_H, 0u32)
+    let game = echo.Game.new(saved)
+    let pixels: Vec<u32> = Vec.filled(echo.VIEW_W * echo.VIEW_H, 0u32)
     let left: Vec<f32> = Vec.filled(BLOCK, 0.0f32)
     let right: Vec<f32> = Vec.filled(BLOCK, 0.0f32)
     let mixed: Vec<f32> = Vec.filled(BLOCK * 2, 0.0f32)
@@ -166,18 +166,18 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     provide { Sdl } {
         // Vídeo y audio; los eventos van incluidos.
         if Sdl.init(0x20) != 0 {
-            std.sys.Stdio.eprintln("eco: SDL could not open a display")
+            std.sys.Stdio.eprintln("echo: SDL could not open a display")
             return 1
         }
         defer { Sdl.quit() }
         let _ = Sdl.hint(c"SDL_RENDER_SCALE_QUALITY", c"nearest")
         // Centrada, redimensionable y con píxeles reales en pantallas densas.
-        let window = Sdl.create_window(c"Eco", 0x2fff0000, 0x2fff0000, 1280, 720, 0x2020)
+        let window = Sdl.create_window(c"Echo", 0x2fff0000, 0x2fff0000, 1280, 720, 0x2020)
         let renderer = if window == 0 { 0u64 } else { Sdl.create_renderer(window, 0 - 1, 4) }
         // Si no hay sincronía vertical ni tarjeta, vale cualquiera.
         if renderer == 0 && window != 0 { renderer = Sdl.create_renderer(window, 0 - 1, 0) }
         if renderer == 0 {
-            std.sys.Stdio.eprintln("eco: SDL could not create a window")
+            std.sys.Stdio.eprintln("echo: SDL could not create a window")
             return 1
         }
         let _ = Sdl.logical_size(renderer, 640, 360)

@@ -1,4 +1,4 @@
-namespace eco
+namespace echo
 
 /// Lo que sabe hacer el bot. Las coordenadas son baldosas.
 @derive(Copy, Show)

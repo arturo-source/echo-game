@@ -13,27 +13,27 @@
     const why = e && e.message || e
     box.textContent = spanish()
       ? 'Eco se ha detenido: ' + why + '. Recarga la página para seguir.'
-      : 'Eco has stopped: ' + why + '. Reload the page to continue.'
+      : 'Echo has stopped: ' + why + '. Reload the page to continue.'
     console.error(e)
   }
 
   const store = {
-    get() { try { return Number(localStorage.getItem('eco.save')) || 0 } catch { return 0 } },
-    set(v) { try { localStorage.setItem('eco.save', String(v)) } catch { /* sin almacenamiento, sin progreso */ } },
+    get() { try { return Number(localStorage.getItem('echo.save')) || 0 } catch { return 0 } },
+    set(v) { try { localStorage.setItem('echo.save', String(v)) } catch { /* sin almacenamiento, sin progreso */ } },
   }
 
-  let eco
+  let echo
   try {
     const b64 = document.getElementById('wasm').textContent.trim()
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
-    eco = (await WebAssembly.instantiate(bytes, {})).instance.exports
-    eco.__wasm_call_ctors?.()
+    echo = (await WebAssembly.instantiate(bytes, {})).instance.exports
+    echo.__wasm_call_ctors?.()
   } catch (e) { return fail(e) }
 
   let saved = store.get()
-  const game = eco.eco_open(saved)
-  const pixels = eco.blood_alloc(W * H * 4, 16) >>> 0
-  const sound = eco.blood_alloc(BLOCK * 8, 16) >>> 0
+  const game = echo.echo_open(saved)
+  const pixels = echo.blood_alloc(W * H * 4, 16) >>> 0
+  const sound = echo.blood_alloc(BLOCK * 8, 16) >>> 0
   const image = new ImageData(W, H)
 
   // ── Mandos ───────────────────────────────────────────────
@@ -90,10 +90,10 @@
     const rate = audio.sampleRate
     if (next < audio.currentTime + 0.01) next = audio.currentTime + 0.03
     while (next < audio.currentTime + 0.07) {
-      eco.eco_audio(game, sound, BLOCK, sound + BLOCK * 4, BLOCK, rate)
+      echo.echo_audio(game, sound, BLOCK, sound + BLOCK * 4, BLOCK, rate)
       const buffer = audio.createBuffer(2, BLOCK, rate)
-      buffer.copyToChannel(new Float32Array(eco.memory.buffer, sound, BLOCK), 0)
-      buffer.copyToChannel(new Float32Array(eco.memory.buffer, sound + BLOCK * 4, BLOCK), 1)
+      buffer.copyToChannel(new Float32Array(echo.memory.buffer, sound, BLOCK), 0)
+      buffer.copyToChannel(new Float32Array(echo.memory.buffer, sound + BLOCK * 4, BLOCK), 1)
       const node = audio.createBufferSource()
       node.buffer = buffer
       node.connect(audio.destination)
@@ -123,14 +123,14 @@
         let bits = tapped | (mouse ? MOUSE : 0)
         for (const code of down) bits |= KEYS[code]
         tapped = 0
-        eco.eco_step(game, bits, mx, my)
+        echo.echo_step(game, bits, mx, my)
         debt -= STEP
       }
-      eco.eco_paint(game, pixels, W * H)
-      image.data.set(new Uint8ClampedArray(eco.memory.buffer, pixels, W * H * 4))
+      echo.echo_paint(game, pixels, W * H)
+      image.data.set(new Uint8ClampedArray(echo.memory.buffer, pixels, W * H * 4))
       ctx.putImageData(image, 0, 0)
       feed()
-      const s = eco.eco_save(game) >>> 0
+      const s = echo.echo_save(game) >>> 0
       if (s !== saved) store.set(saved = s)
       requestAnimationFrame(frame)
     } catch (e) { fail(e) }

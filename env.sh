@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Prepara la terminal para compilar Eco. Se usa desde la raíz del proyecto: . ./env.sh
+# Prepara la terminal para compilar Echo. Se usa desde la raíz del proyecto: . ./env.sh
 # Pone en el PATH Blood y una LLVM instalada en el directorio de usuario, si existen.
 for d in "$HOME/.local/opt/llvm-19/usr/lib/llvm-19/bin" "$HOME/.blood/bin"; do
     [ -d "$d" ] && PATH="$d:$PATH"

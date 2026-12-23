@@ -1,7 +1,7 @@
 /// Propagación del sonido. En vez de trazar rayos se resuelve la ecuación eikonal con una marcha
 /// rápida: cada celda guarda lo que recorre el sonido para llegar, doblando esquinas. Lo que se
 /// ilumina y lo que oyen los monstruos sale de este mismo campo, así que el juego no puede mentir.
-namespace eco
+namespace echo
 
 @derive(Copy, Eq, Show)
 pub struct Bounds { pub x0: u64, pub y0: u64, pub x1: u64, pub y1: u64 }

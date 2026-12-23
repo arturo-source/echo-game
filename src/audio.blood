@@ -1,6 +1,6 @@
 /// Todo lo que suena se sintetiza aquí, muestra a muestra: no hay ni un archivo de audio.
 /// Cada voz es una fórmula corta; la cueva la pone una reverberación de Schroeder.
-namespace eco
+namespace echo
 
 @derive(Copy)
 pub struct Voice {

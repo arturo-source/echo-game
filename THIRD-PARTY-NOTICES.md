@@ -1,11 +1,11 @@
 # Third-party notices
 
-Eco is MIT licensed (see `LICENSE`). It includes the following work by others.
+Echo is MIT licensed (see `LICENSE`). It includes the following work by others.
 
 ## Adafruit GFX Library
 
 The 5x7 bitmap font in `src/font.blood` (the `GLYPHS` table) is the classic font of
-<https://github.com/adafruit/Adafruit-GFX-Library>. Eco adds the accents and other extra signs.
+<https://github.com/adafruit/Adafruit-GFX-Library>. Echo adds the accents and other extra signs.
 
 ```text
 Software License Agreement (BSD License)
@@ -36,7 +36,7 @@ POSSIBILITY OF SUCH DAMAGE.
 
 ## Blood
 
-Builds of Eco contain parts of the runtime and standard library of
+Builds of Echo contain parts of the runtime and standard library of
 <https://github.com/anomalyco/blood>.
 
 ```text

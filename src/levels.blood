@@ -7,7 +7,7 @@
 ///   M  imitador   S  durmiente
 ///
 /// Quien ocupa una casilla pisa el mismo suelo que su vecina de la izquierda.
-namespace eco
+namespace echo
 
 pub struct Level {
     pub name: Text
@@ -22,7 +22,33 @@ pub const LEVEL_COUNT: u64 = 10
 
 const BLANK: Text = Text { en: "", es: "" }
 
-pub const TITLE: Level = Level {
+/// El título es el nombre del juego hecho paredes, en cada idioma.
+pub fn title_map(l: Lang) -> Level { match l { .English => TITLE_EN, .Spanish => TITLE_ES } }
+
+const TITLE_EN: Level = Level {
+    name: BLANK, hint: BLANK, hint2: BLANK, voice: BLANK, stones: 0
+    map: [
+        "################################",
+        "#..............................#",
+        "#..............................#",
+        "#..............................#",
+        "#.######.######.#....#.######..#",
+        "#.#......#......#....#.#....#..#",
+        "#.#......#......#....#.#....#..#",
+        "#.#####..#......######.#....#..#",
+        "#.#......#......#....#.#....#..#",
+        "#.#......#......#....#.#....#..#",
+        "#.######.######.#....#.######..#",
+        "#..............................#",
+        "#..............................#",
+        "#..............................#",
+        "#@............................X#",
+        "#..............................#",
+        "################################",
+    ]
+}
+
+const TITLE_ES: Level = Level {
     name: BLANK, hint: BLANK, hint2: BLANK, voice: BLANK, stones: 0
     map: [
         "################################",

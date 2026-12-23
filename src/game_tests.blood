@@ -1,4 +1,4 @@
-namespace eco
+namespace echo
 
 fn press(mut g: Game, bits: u32, frames: u64) {
     for _ in 0..frames { g.step(bits, 0.0, 0.0) }
@@ -81,4 +81,18 @@ test "inglés de serie; L cambia el idioma y el guardado lo recuerda" {
     press(mut g, 0, 1)
     press(mut g, SPEAK, 1)
     assert g.lang == .English
+}
+
+test "la portada dice Echo en inglés y Eco en español" {
+    // Aquí hay pared solo si el nombre tiene cuatro letras.
+    let last_letter = 4 * COLS + 28
+    let g = Game.new(0)
+    assert !g.world.tiles[last_letter].walkable()
+    press(mut g, SPEAK, 1)
+    assert g.screen == .Title && g.world.ghost && g.world.tiles[last_letter].walkable()
+    assert Game.new(g.save()).world.tiles[last_letter].walkable()
+    press(mut g, CONFIRM, 1)
+    let level = g.world.tiles[last_letter]
+    press(mut g, SPEAK, 1)
+    assert g.screen == .Play && g.world.tiles[last_letter] == level
 }

@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Eco
+# Echo
 
 A 2D stealth puzzle game played in the dark, where you only see what makes a sound.
 Written in [Blood](https://github.com/anomalyco/blood); runs as a native program or in the browser.
@@ -8,12 +8,12 @@ Written in [Blood](https://github.com/anomalyco/blood); runs as a native program
 **[Play it in the browser](https://arturo-source.github.io/echo-game/)** (you need a keyboard) or get it from
 **[Releases](https://github.com/arturo-source/echo-game/releases/latest)**:
 
-- `eco.html`: the whole game in one file. Open it in a browser; it needs no server.
-- `eco-linux-x86_64.tar.gz`: the native program for Linux. It needs SDL2 (`sudo apt install libsdl2-2.0-0`).
+- `echo.html`: the whole game in one file. Open it in a browser; it needs no server.
+- `echo-linux-x86_64.tar.gz`: the native program for Linux. It needs SDL2 (`sudo apt install libsdl2-2.0-0`).
 
 ![A whistle lights up a cave, with monsters in red and the exit in green](assets/screenshot.png)
 
-The game starts in English; press **L** for Spanish. It remembers your choice.
+The game starts in English; press **L** for Spanish, where it is called *Eco*. It remembers your choice.
 
 ## The idea
 
@@ -47,8 +47,8 @@ Each of the ten levels hides a lost voice. Finding them all changes the ending.
 . ./env.sh        # finds Blood, LLVM and SDL2, including copies in your home directory
 blood test        # includes a bot that beats all ten levels
 blood lint
-./build.sh        # writes dist/eco.html
-./build-native.sh # writes dist/eco
+./build.sh        # writes dist/echo.html
+./build-native.sh # writes dist/echo
 ```
 
 You need [Blood](https://github.com/anomalyco/blood) (the version is pinned in `workspace.blood`) and Clang 19+ with `wasm-ld` (on Ubuntu 24.04, `sudo apt install clang-19 lld-19` and add

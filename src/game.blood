@@ -1,5 +1,5 @@
 /// Pantallas, progreso y textos alrededor de la simulación.
-namespace eco
+namespace echo
 
 @derive(Copy, Eq, Show)
 pub enum Screen { Title, Play, Cleared, Ending }
@@ -53,10 +53,10 @@ pub struct Game {
 /// siguientes y el idioma en el de después.
 pub fn Game.new(save: u32) -> Game {
     let unlocked = (save & 255u32).to_u64()
+    let lang: Lang = if save & SPANISH_BIT != 0 { .Spanish } else { .English }
     let g = Game {
         screen: .Title, level: 0, unlocked: umax(umin(unlocked, LEVEL_COUNT), 1), voices: save >> 8u32 & 1023u32, deaths: 0
-        lang: if save & SPANISH_BIT != 0 { .Spanish } else { .English }
-        world: World.load(TITLE), synth: Synth.new(), albedo: Vec.filled(VIEW_W * VIEW_H, 0u32), painted: 0
+        lang, world: World.load(title_map(lang)), synth: Synth.new(), albedo: Vec.filled(VIEW_W * VIEW_H, 0u32), painted: 0
         held: 0, t: 0.0, beat: 0.4, turn: 0, armed: false
     }
     g.to_title()
@@ -71,14 +71,19 @@ fn Game.say(g: Game, en: view str, es: view str) -> view str { match g.lang { .E
 
 fn Game.to_title(mut g: Game) {
     g.screen = .Title
-    g.world = World.load(TITLE)
-    g.world.ghost = true
+    g.carve_title()
     g.level = umin(g.level, g.unlocked - 1)
-    g.painted = 0
     g.t = 0.0
-    g.beat = 0.3
     g.synth.dread = 0.0
     g.armed = false
+}
+
+/// El nombre del juego es el propio mapa: cambia con el idioma.
+fn Game.carve_title(mut g: Game) {
+    g.world = World.load(title_map(g.lang))
+    g.world.ghost = true
+    g.painted = 0
+    g.beat = 0.3
 }
 
 pub fn Game.enter(mut g: Game, level: u64) {
@@ -102,7 +107,10 @@ pub fn Game.step(mut g: Game, bits: u32, mx: f32, my: f32) {
     g.t += DT
     if bits & MOUSE == 0 { g.armed = true }
     if fresh & MUTE != 0 { g.synth.mute = !g.synth.mute }
-    if fresh & SPEAK != 0 { g.lang = g.lang.next() }
+    if fresh & SPEAK != 0 {
+        g.lang = g.lang.next()
+        if g.screen is .Title | .Ending { g.carve_title() }
+    }
     let go = fresh & CONFIRM != 0 || (fresh & MOUSE != 0 && g.armed)
     match g.screen {
         .Title => g.step_title(fresh, go)

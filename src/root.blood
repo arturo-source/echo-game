@@ -1,12 +1,12 @@
 /// La frontera con el anfitrión. JavaScript guarda un número opaco (la partida) y presta memoria
 /// para los píxeles y el sonido; todo lo demás ocurre de este lado.
-namespace eco
+namespace echo
 
-@export("eco_open")
+@export("echo_open")
 pub fn open(save: u32) -> u64 { std.hot.box_new<Game>(Game.new(save)) }
 
 /// Avanza un sesentavo de segundo. `bits` son las teclas y el ratón, `mx, my` en píxeles del juego.
-@export("eco_step")
+@export("echo_step")
 pub fn step(handle: u64, bits: u32, mx: f32, my: f32) {
     let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
     defer { std.hot.box_put<Game>(handle, move g) }
@@ -14,7 +14,7 @@ pub fn step(handle: u64, bits: u32, mx: f32, my: f32) {
 }
 
 /// Pinta el fotograma en `out`: 640x360 píxeles RGBA.
-@export("eco_paint")
+@export("echo_paint")
 pub fn paint(handle: u64, mut out: [u32]) {
     if out.len() < VIEW_W * VIEW_H { return }
     let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
@@ -24,7 +24,7 @@ pub fn paint(handle: u64, mut out: [u32]) {
 }
 
 /// Sintetiza el siguiente bloque de audio.
-@export("eco_audio")
+@export("echo_audio")
 pub fn audio(handle: u64, mut left: [f32], mut right: [f32], rate: f32) {
     let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
     defer { std.hot.box_put<Game>(handle, move g) }
@@ -34,7 +34,7 @@ pub fn audio(handle: u64, mut left: [f32], mut right: [f32], rate: f32) {
 }
 
 /// El progreso, para que el anfitrión lo recuerde.
-@export("eco_save")
+@export("echo_save")
 pub fn save(handle: u64) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(handle) else { return 0u32 }
     defer { std.hot.box_put<Game>(handle, move g) }
@@ -42,5 +42,5 @@ pub fn save(handle: u64) -> u32 {
 }
 
 /// Raíz de la que cuelgan los `@export` al enlazar.
-@export("eco_root")
+@export("echo_root")
 pub fn root(flag: u32) -> u32 { flag }

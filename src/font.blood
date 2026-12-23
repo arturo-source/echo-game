@@ -1,7 +1,7 @@
 /// Letra de 5x7 en mapa de bits: cinco columnas por letra, el bit bajo arriba.
 /// `GLYPHS` es la fuente clásica de Adafruit GFX, copyright (c) 2012 Adafruit Industries, con
 /// licencia BSD: el texto completo está en THIRD-PARTY-NOTICES.md y debe acompañar a cada copia.
-namespace eco
+namespace echo
 
 const GLYPHS: [u8; 475] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x5f, 0x00, 0x00, 0x00, 0x07, 0x00, 0x07, 0x00, 0x14, 0x7f, 0x14, 0x7f, 0x14,

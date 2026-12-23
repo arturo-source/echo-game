@@ -1,5 +1,5 @@
 /// Las reglas del juego en números. Distancias en píxeles, tiempos en segundos.
-namespace eco
+namespace echo
 
 pub const TILE: f32 = 20.0
 pub const COLS: u64 = 32

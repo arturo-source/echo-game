@@ -1,4 +1,4 @@
-namespace eco.native
+namespace echo.native
 
 fn key(kind: u32, scancode: u32) -> [u32; 32] {
     let e: [u32; 32] = [0u32; 32]

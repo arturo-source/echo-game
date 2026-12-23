@@ -1,5 +1,5 @@
 /// Los idiomas. Cada texto lleva sus versiones juntas: si falta una, no compila.
-namespace eco
+namespace echo
 
 @derive(Copy, Eq, Show)
 pub enum Lang { English, Spanish }

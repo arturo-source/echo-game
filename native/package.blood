@@ -1,9 +1,9 @@
-/// Ventana, altavoz y mandos de escritorio para Eco, sobre SDL2.
+/// Ventana, altavoz y mandos de escritorio para Echo, sobre SDL2.
 Package {
-    name: "eco-native"
-    version: "0.1.0"
-    entry: "eco.native.main"
-    deps: [Dep { name: "eco", source: .Path { path: ".." }, allow_ffi: true }]
+    name: "echo-native"
+    version: "0.1.1"
+    entry: "echo.native.main"
+    deps: [Dep { name: "echo", source: .Path { path: ".." }, allow_ffi: true }]
     caps: [.Env, .Fs, .Stdio]
     ffi: Ffi {
         symbols: ["SDL_*"]
