@@ -1,0 +1,11 @@
+/// Eco: sigilo a oscuras donde el sonido es la única luz.
+/// Se compila a WebAssembly sin importar nada del anfitrión: ni capacidades ni llamadas externas.
+Package {
+    name: "eco"
+    version: "0.1.0"
+    src: "src"
+    entry: "eco.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["eco_*"] }
+}

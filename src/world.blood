@@ -1,0 +1,910 @@
+/// La simulación. No sabe nada de píxeles ni de altavoces: recibe mandos, avanza un sesentavo de
+/// segundo y deja ondas, luz y una cola de sonidos.
+namespace eco
+
+@derive(Copy, Eq, Show)
+pub enum Tile { Wall, Stone, Grass, Metal, Water, Abyss, Crystal }
+
+/// Si por la baldosa se puede andar sin caer ni chocar.
+pub fn Tile.walkable(t: Tile) -> bool { t is .Stone | .Grass | .Metal | .Water }
+
+/// Cuánto amplifica un suelo lo que golpea en él.
+pub fn Tile.loudness(t: Tile) -> f32 {
+    match t { .Grass => 0.4, .Metal => 2.2, .Water => 1.7, _ => 1.0 }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Source { Step, Whistle, Stone, Bell, Drip, Mimic, Foe, Exit, Voice, Crystal, Death }
+
+/// Los ruidos que hacen reaccionar a los monstruos. El resto son pistas para quien juega.
+pub fn Source.audible(s: Source) -> bool { s is .Step | .Whistle | .Stone | .Bell | .Drip | .Mimic }
+
+@derive(Copy)
+pub struct Rgb { pub r: f32, pub g: f32, pub b: f32 }
+
+pub fn Source.color(s: Source) -> Rgb {
+    match s {
+        .Step | .Whistle => Rgb { r: 0.72, g: 0.92, b: 1.0 }
+        .Stone => Rgb { r: 1.0, g: 0.74, b: 0.4 }
+        .Bell => Rgb { r: 1.0, g: 0.87, b: 0.5 }
+        .Drip => Rgb { r: 0.3, g: 0.62, b: 1.0 }
+        .Mimic => Rgb { r: 0.76, g: 0.45, b: 1.0 }
+        .Foe | .Death => Rgb { r: 1.0, g: 0.2, b: 0.16 }
+        .Exit => Rgb { r: 0.3, g: 1.0, b: 0.6 }
+        .Voice => Rgb { r: 1.0, g: 0.66, b: 0.86 }
+        .Crystal => Rgb { r: 0.45, g: 1.0, b: 0.95 }
+    }
+}
+
+pub struct Wave {
+    pub source: Source
+    pub x: f32
+    pub y: f32
+    pub r: f32
+    pub reach: f32
+    pub strength: f32
+    pub bounds: Bounds
+    /// Un bit por monstruo que ya la ha oído.
+    pub heard: u32
+    pub dist: Vec<f32>
+}
+
+@derive(Copy, Eq, Show)
+pub enum Cue { StepStone, StepGrass, StepMetal, StepWater, Drip, Whistle, Throw, StoneHit, StoneMetal, StoneWater, StoneGrass, Bell, Breath, Alert, FoeStep, Mimic, CrystalOpen, CrystalShut, Exit, Voice, Pick, VoicePick, Death, Fall, Win, Blip }
+
+/// Un sonido que la síntesis debe tocar: ya trae lo lejos y a qué lado suena.
+@derive(Copy)
+pub struct Sfx { pub cue: Cue, pub gain: f32, pub pan: f32, pub pitch: f32 }
+
+@derive(Copy, Eq, Show)
+pub enum FoeKind { Listener, Mimic, Sleeper }
+
+@derive(Copy, Eq, Show)
+pub enum Mood { Calm, Startled, Hunting, Searching, Returning }
+
+pub struct Foe {
+    pub kind: FoeKind
+    pub mood: Mood
+    pub x: f32
+    pub y: f32
+    pub home_x: f32
+    pub home_y: f32
+    pub post_x: f32
+    pub post_y: f32
+    pub patrols: bool
+    pub outbound: bool
+    pub tx: f32
+    pub ty: f32
+    pub timer: f32
+    pub stride: f32
+    pub breath: f32
+    pub echo: f32
+    pub flow: Vec<u16>
+}
+
+@derive(Copy)
+pub struct Spot { pub x: f32, pub y: f32 }
+
+@derive(Copy)
+pub struct Bell { pub x: f32, pub y: f32, pub ring: f32 }
+
+@derive(Copy)
+pub struct Door { pub tile: u64, pub open: f32 }
+
+@derive(Copy)
+pub struct Flying { pub x: f32, pub y: f32, pub vx: f32, pub vy: f32, pub left: f32, pub age: f32 }
+
+@derive(Copy, Eq, Show)
+pub enum Status { Playing, Caught, Fallen, Won }
+
+@derive(Copy)
+pub struct Input {
+    pub dx: f32 = 0.0
+    pub dy: f32 = 0.0
+    pub sneak: bool = false
+    pub whistle: bool = false
+    /// Tecla de lanzar: el alcance crece mientras se mantiene.
+    pub lob: bool = false
+    /// Botón del ratón: apunta a `(mx, my)`.
+    pub aim: bool = false
+    pub mx: f32 = 0.0
+    pub my: f32 = 0.0
+}
+
+pub struct World {
+    pub tiles: Vec<Tile>
+    pub solid: Vec<u8>
+    pub light: Vec<f32>
+    pub waves: Vec<Wave>
+    pub foes: Vec<Foe>
+    pub bells: Vec<Bell>
+    pub doors: Vec<Door>
+    pub rocks: Vec<Spot>
+    pub flying: Vec<Flying>
+    pub sfx: Vec<Sfx>
+    pub status: Status = .Playing
+    pub ghost: bool = false
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub face_x: f32 = 1.0
+    pub face_y: f32 = 0.0
+    pub stride: f32 = 0.0
+    pub wet: f32 = 0.0
+    pub drip: f32 = 0.0
+    pub charge: f32 = 0.0
+    pub hush: f32 = 0.0
+    pub aiming: bool = false
+    pub lob: f32 = 0.0
+    pub aim_x: f32 = 0.0
+    pub aim_y: f32 = 0.0
+    pub stones: u32 = 0
+    pub exit: Spot
+    pub voice: Option<Spot> = .None
+    pub has_voice: bool = false
+    pub time: f32 = 0.0
+    pub over: f32 = 0.0
+    pub noises: u32 = 0
+    /// Lo último que has hecho sonar, para el medidor.
+    pub loud: f32 = 0.0
+    pub exit_beat: f32 = 0.6
+    pub voice_beat: f32 = 2.0
+    /// Sube cada vez que cambia el terreno, para que el pintado sepa rehacerse.
+    pub terrain: u32 = 1
+    scratch: Scratch
+    pool: Vec<Vec<f32>>
+    queue: Vec<u16>
+}
+
+const LOST: u16 = 65535
+
+@inline
+pub fn center(tile: u64) -> Spot {
+    Spot { x: (tile % COLS).to_f32() * TILE + 10.0, y: (tile / COLS).to_f32() * TILE + 10.0 }
+}
+
+@inline
+pub fn tile_index(x: f32, y: f32) -> u64 {
+    umin((y / TILE).to_u64(), ROWS - 1) * COLS + umin((x / TILE).to_u64(), COLS - 1)
+}
+
+@inline
+pub fn gap(ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let dx = ax - bx
+    let dy = ay - by
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn floor_of(ch: u8) -> Option<Tile> {
+    match ch {
+        '#' => .Some(.Wall)
+        '.' => .Some(.Stone)
+        ',' => .Some(.Grass)
+        '=' => .Some(.Metal)
+        '~' => .Some(.Water)
+        '%' => .Some(.Abyss)
+        'C' => .Some(.Crystal)
+        _ => .None
+    }
+}
+
+pub fn World.load(level: Level) -> World {
+    let w = World {
+        tiles: Vec.filled(TILES, Tile.Wall), solid: Vec.filled(CELLS, 0u8), light: Vec.filled(CELLS * 3, 0.0f32)
+        waves: [], foes: [], bells: [], doors: [], rocks: [], flying: [], sfx: []
+        exit: Spot { x: 0.0, y: 0.0 }, stones: level.stones
+        scratch: Scratch.new(), pool: [], queue: []
+    }
+    let ends: Vec<Spot> = []
+    for ty in 0..ROWS {
+        for tx in 0..COLS {
+            let ch = level.map[ty].byte(tx)
+            let i = ty * COLS + tx
+            let at = center(i)
+            if floor_of(ch) is .Some(t) {
+                w.tiles[i] = t
+                if t == .Crystal { w.doors.push(Door { tile: i, open: 0.0 }) }
+                continue
+            }
+            let left = w.tiles[i - 1]
+            w.tiles[i] = if left.walkable() { left } else { .Stone }
+            match ch {
+                '@' => {
+                    w.x = at.x
+                    w.y = at.y
+                }
+                'X' => w.exit = at
+                'o' => w.rocks.push(at)
+                '*' => w.voice = .Some(at)
+                'B' => w.bells.push(Bell { x: at.x, y: at.y, ring: 0.0 })
+                'L' => w.foes.push(new_foe(.Listener, at, false))
+                'P' => w.foes.push(new_foe(.Listener, at, true))
+                'M' => w.foes.push(new_foe(.Mimic, at, false))
+                'S' => w.foes.push(new_foe(.Sleeper, at, false))
+                'p' => ends.push(at)
+                _ => ()
+            }
+        }
+    }
+    for f in mut w.foes {
+        if !f.patrols { continue }
+        let best = FAR
+        for e in ends {
+            let d = gap(e.x, e.y, f.x, f.y)
+            if d < best {
+                best = d
+                f.post_x = e.x
+                f.post_y = e.y
+            }
+        }
+    }
+    // El primer aliento de cada uno llega a destiempo.
+    let lag: f32 = 0.7
+    for f in mut w.foes {
+        f.breath = lag
+        lag += 1.1
+    }
+    w.rebuild_solid()
+    w
+}
+
+fn new_foe(kind: FoeKind, at: Spot, patrols: bool) -> Foe {
+    Foe {
+        kind, patrols, mood: .Calm, x: at.x, y: at.y, home_x: at.x, home_y: at.y, post_x: at.x, post_y: at.y
+        outbound: false, tx: at.x, ty: at.y, timer: 1.0, stride: 0.0, breath: 1.0, echo: 0.0, flow: []
+    }
+}
+
+pub fn World.tile_at(w: World, x: f32, y: f32) -> Tile { w.tiles[tile_index(x, y)] }
+
+pub fn World.door_open(w: World, tile: u64) -> bool {
+    for d in w.doors { if d.tile == tile { return d.open > 0.0 } }
+    false
+}
+
+/// Si un cuerpo puede estar ahí: el abismo no bloquea, se cae en él.
+fn World.blocked(w: World, tile: u64) -> bool {
+    match w.tiles[tile] { .Wall => true, .Crystal => !w.door_open(tile), _ => false }
+}
+
+fn World.passable(w: World, tile: u64) -> bool {
+    let t = w.tiles[tile]
+    t.walkable() || (t == .Crystal && w.door_open(tile))
+}
+
+fn World.rebuild_solid(mut w: World) {
+    for i in 0..TILES {
+        let hard = if w.blocked(i) { 1u8 } else { 0u8 }
+        let x0 = i % COLS * 5
+        let y0 = i / COLS * 5
+        for y in y0..y0 + 5 {
+            for x in x0..x0 + 5 { w.solid[y * CW + x] = hard }
+        }
+    }
+    w.terrain = w.terrain.wrapping_add(1)
+}
+
+/// Lanza una onda. La distancia al jugador decide también cómo de fuerte se oye.
+pub fn World.emit(mut w: World, source: Source, x: f32, y: f32, reach: f32, strength: f32) -> f32 {
+    let dist = w.pool.try_pop() ?? Vec.filled(CELLS, FAR)
+    let bounds = flood(mut dist, mut w.scratch, w.solid, x, y, reach)
+    let d = dist[cell_of(w.x, w.y)]
+    let heard = if d < FAR { d * CELL } else { reach + gap(x, y, w.x, w.y) * 1.5 }
+    w.waves.push(Wave { source, x, y, r: 0.0, reach, strength, bounds, heard: 0, dist: move dist })
+    heard
+}
+
+pub fn World.play(mut w: World, cue: Cue, x: f32, distance: f32, gain: f32) {
+    let near = 1.0 / (1.0 + distance * distance / 14000.0)
+    let pan = ((x - w.x) / 260.0).clamp(-0.85, 0.85)
+    if near * gain > 0.004 { w.sfx.push(Sfx { cue, gain: gain * near, pan, pitch: 1.0 }) }
+}
+
+fn World.made_noise(mut w: World, reach: f32) {
+    w.noises += 1
+    w.loud = w.loud.max(reach)
+}
+
+fn World.ring(mut w: World, i: u64) {
+    if w.bells[i].ring > 0.0 { return }
+    w.bells[i].ring = 3.0
+    let b = w.bells[i]
+    let d = w.emit(.Bell, b.x, b.y, BELL_REACH, 1.7)
+    w.made_noise(BELL_REACH)
+    w.play(.Bell, b.x, d * 0.4, 1.0)
+}
+
+pub fn World.step(mut w: World, input: Input) {
+    if w.status == .Playing {
+        w.time += DT
+        w.walk(input)
+        w.whistle(input)
+        w.aim(input)
+        w.fly()
+        w.touch()
+        w.tend_doors()
+        w.ambient()
+        w.think()
+    } else {
+        w.over += DT
+    }
+    w.spread()
+    w.loud = (w.loud - DT * 260.0).max(0.0)
+}
+
+/// El título: las ondas pasean solas entre las letras.
+pub fn World.drift(mut w: World) {
+    w.spread()
+}
+
+fn World.can_stand(w: World, x: f32, y: f32) -> bool {
+    !w.blocked(tile_index(x - BODY, y - BODY)) && !w.blocked(tile_index(x + BODY, y - BODY))
+        && !w.blocked(tile_index(x - BODY, y + BODY)) && !w.blocked(tile_index(x + BODY, y + BODY))
+}
+
+fn World.walk(mut w: World, input: Input) {
+    let len = (input.dx * input.dx + input.dy * input.dy).sqrt()
+    let floor = w.tile_at(w.x, w.y)
+    if len > 0.01 {
+        let nx = input.dx / len
+        let ny = input.dy / len
+        w.face_x = nx
+        w.face_y = ny
+        let pace = (if input.sneak { SNEAK_SPEED } else { WALK_SPEED }) * (if floor == .Water { 0.8 } else { 1.0 }) * DT
+        let ox = w.x
+        let oy = w.y
+        if w.can_stand(w.x + nx * pace, w.y) { w.x += nx * pace }
+        if w.can_stand(w.x, w.y + ny * pace) { w.y += ny * pace }
+        if gap(ox, oy, w.x, w.y) < pace * 0.2 { w.round_corner(nx, ny, pace) }
+        w.stride += gap(ox, oy, w.x, w.y)
+    }
+    if w.stride >= STEP_EVERY {
+        w.stride = 0.0
+        w.footstep(input.sneak)
+    }
+    if floor == .Water {
+        w.wet = WET_TIME
+        w.drip = 0.5
+    } else if w.wet > 0.0 {
+        w.wet -= DT * (if floor == .Grass { 4.0 } else { 1.0 })
+        w.drip -= DT
+        if w.drip <= 0.0 {
+            w.drip = 0.62
+            let _ = w.emit(.Drip, w.x, w.y, DRIP_REACH, 0.8)
+            w.made_noise(DRIP_REACH)
+            w.play(.Drip, w.x, 0.0, 0.5)
+        }
+    }
+    if w.tile_at(w.x, w.y) == .Abyss {
+        w.status = .Fallen
+        w.play(.Fall, w.x, 0.0, 1.0)
+    }
+}
+
+/// Si solo estorba el canto de una esquina, resbala hacia el centro del paso.
+fn World.round_corner(mut w: World, nx: f32, ny: f32, pace: f32) {
+    let mid = center(tile_index(w.x, w.y))
+    if nx.abs() > 0.9 && !w.blocked(tile_index(w.x + nx * 15.0, w.y)) {
+        let to = w.y + (mid.y - w.y).clamp(0.0 - pace, pace)
+        if w.can_stand(w.x, to) { w.y = to }
+    } else if ny.abs() > 0.9 && !w.blocked(tile_index(w.x, w.y + ny * 15.0)) {
+        let to = w.x + (mid.x - w.x).clamp(0.0 - pace, pace)
+        if w.can_stand(to, w.y) { w.x = to }
+    }
+}
+
+fn World.footstep(mut w: World, sneak: bool) {
+    let floor = w.tile_at(w.x, w.y)
+    let reach = STEP_REACH * floor.loudness() * (if sneak { SNEAK_FACTOR } else { 1.0 })
+    let strength: f32 = if sneak { 0.62 } else { 0.9 }
+    let _ = w.emit(.Step, w.x, w.y, reach, strength)
+    w.made_noise(reach)
+    let cue: Cue = match floor { .Grass => .StepGrass, .Metal => .StepMetal, .Water => .StepWater, _ => .StepStone }
+    w.play(cue, w.x, 0.0, if sneak { 0.22 } else { 0.6 })
+}
+
+fn World.whistle(mut w: World, input: Input) {
+    w.hush = (w.hush - DT).max(0.0)
+    if input.whistle && w.hush <= 0.0 {
+        w.charge = (w.charge + DT / WHISTLE_CHARGE).min(1.0)
+    } else if w.charge > 0.0 {
+        let reach = WHISTLE_MIN + (WHISTLE_MAX - WHISTLE_MIN) * w.charge
+        let _ = w.emit(.Whistle, w.x, w.y, reach, 1.15)
+        w.made_noise(reach)
+        w.sfx.push(Sfx { cue: .Whistle, gain: 0.35 + 0.35 * w.charge, pan: 0.0, pitch: 1.0 + w.charge * 0.5 })
+        w.charge = 0.0
+        w.hush = 0.35
+    }
+}
+
+fn World.aim(mut w: World, input: Input) {
+    if w.stones == 0 {
+        w.aiming = false
+        w.lob = 0.0
+        return
+    }
+    if input.aim {
+        let dx = input.mx - w.x
+        let dy = input.my - w.y
+        let len = (dx * dx + dy * dy).sqrt().max(1.0)
+        let reach = len.clamp(THROW_MIN, THROW_MAX)
+        w.aiming = true
+        w.aim_x = dx / len * reach
+        w.aim_y = dy / len * reach
+    } else if input.lob {
+        w.lob = (w.lob + DT * 190.0).min(THROW_MAX - THROW_MIN)
+        w.aiming = true
+        w.aim_x = w.face_x * (THROW_MIN + w.lob)
+        w.aim_y = w.face_y * (THROW_MIN + w.lob)
+    } else if w.aiming {
+        let len = (w.aim_x * w.aim_x + w.aim_y * w.aim_y).sqrt().max(1.0)
+        w.flying.push(Flying {
+            x: w.x, y: w.y, vx: w.aim_x / len * THROW_SPEED, vy: w.aim_y / len * THROW_SPEED, left: len, age: 0.0
+        })
+        w.stones -= 1
+        w.aiming = false
+        w.lob = 0.0
+        w.play(.Throw, w.x, 0.0, 0.4)
+    }
+}
+
+fn World.fly(mut w: World) {
+    let i: u64 = 0
+    while i < w.flying.len() {
+        let s = w.flying[i]
+        let nx = s.x + s.vx * DT
+        let ny = s.y + s.vy * DT
+        let left = s.left - THROW_SPEED * DT
+        let struck = false
+        for k in 0..w.bells.len() {
+            let b = w.bells[k]
+            if gap(b.x, b.y, nx, ny) < 12.0 && b.ring <= 0.0 {
+                w.ring(k)
+                struck = true
+            }
+        }
+        if struck {
+            w.rocks.push(Spot { x: s.x, y: s.y })
+        } else if w.blocked(tile_index(nx, ny)) {
+            // Contra la pared: suena seco y cae al pie.
+            w.land(s.x, s.y, 1.0)
+        } else if left <= 0.0 {
+            w.land(nx, ny, w.tile_at(nx, ny).loudness())
+        } else {
+            w.flying[i] = Flying { x: nx, y: ny, left, age: s.age + DT, ..s }
+            i += 1
+            continue
+        }
+        let last = w.flying[w.flying.len() - 1]
+        w.flying[i] = last
+        w.flying.truncate(w.flying.len() - 1)
+    }
+}
+
+fn World.land(mut w: World, x: f32, y: f32, loudness: f32) {
+    let floor = w.tile_at(x, y)
+    // El abismo no devuelve nada: ni la piedra, ni el ruido.
+    if floor == .Abyss { return }
+    let reach = STONE_REACH * loudness
+    let d = w.emit(.Stone, x, y, reach, 1.1)
+    w.made_noise(reach)
+    let cue: Cue = match floor { .Grass => .StoneGrass, .Metal => .StoneMetal, .Water => .StoneWater, _ => .StoneHit }
+    w.play(cue, x, d * 0.7, 0.9)
+    w.rocks.push(Spot { x, y })
+}
+
+fn World.touch(mut w: World) {
+    let i: u64 = 0
+    while i < w.rocks.len() {
+        let r = w.rocks[i]
+        if gap(r.x, r.y, w.x, w.y) < 11.0 {
+            let last = w.rocks[w.rocks.len() - 1]
+            w.rocks[i] = last
+            w.rocks.truncate(w.rocks.len() - 1)
+            w.stones += 1
+            w.play(.Pick, w.x, 0.0, 0.4)
+        } else {
+            i += 1
+        }
+    }
+    for k in 0..w.bells.len() {
+        w.bells[k].ring = (w.bells[k].ring - DT).max(0.0)
+        if gap(w.bells[k].x, w.bells[k].y, w.x, w.y) < 13.0 { w.ring(k) }
+    }
+    if w.voice is .Some(v) && gap(v.x, v.y, w.x, w.y) < 12.0 {
+        w.voice = .None
+        w.has_voice = true
+        let _ = w.emit(.Voice, w.x, w.y, 90.0, 1.0)
+        w.play(.VoicePick, w.x, 0.0, 0.7)
+    }
+    if gap(w.exit.x, w.exit.y, w.x, w.y) < 9.0 {
+        w.status = .Won
+        let _ = w.emit(.Exit, w.x, w.y, 420.0, 1.3)
+        w.play(.Win, w.x, 0.0, 0.8)
+    }
+}
+
+fn World.tend_doors(mut w: World) {
+    let changed = false
+    for i in 0..w.doors.len() {
+        let d = w.doors[i]
+        if d.open <= 0.0 { continue }
+        let at = center(d.tile)
+        let busy = (w.x - at.x).abs() < 15.5 && (w.y - at.y).abs() < 15.5
+            || w.foes.any({ f => (f.x - at.x).abs() < 15.0 && (f.y - at.y).abs() < 15.0 })
+        let left = d.open - DT
+        // Nunca se cierra sobre nadie.
+        w.doors[i].open = if left <= 0.0 && busy { 0.05 } else { left }
+        if w.doors[i].open <= 0.0 {
+            changed = true
+            w.play(.CrystalShut, at.x, gap(at.x, at.y, w.x, w.y), 0.6)
+        }
+    }
+    if changed { w.rebuild_solid() }
+}
+
+fn World.ambient(mut w: World) {
+    w.exit_beat -= DT
+    if w.exit_beat <= 0.0 {
+        w.exit_beat = 2.2
+        let d = w.emit(.Exit, w.exit.x, w.exit.y, 48.0, 0.75)
+        w.play(.Exit, w.exit.x, d, 0.35)
+    }
+    if w.voice is .Some(v) {
+        w.voice_beat -= DT
+        if w.voice_beat <= 0.0 {
+            w.voice_beat = 3.7
+            let d = w.emit(.Voice, v.x, v.y, 34.0, 0.7)
+            w.play(.Voice, v.x, d, 0.4)
+        }
+    }
+}
+
+/// Avanza las ondas, ilumina lo que tocan y se lo cuenta a quien escucha.
+fn World.spread(mut w: World) {
+    for l in mut w.light { l *= LIGHT_KEEP }
+    let opened = false
+    let i: u64 = 0
+    while i < w.waves.len() {
+        let before = w.waves[i].r / CELL
+        let r = w.waves[i].r + SOUND_SPEED * DT
+        w.waves[i].r = r
+        expose(w.waves[i], before, mut w.light)
+        let audible = w.waves[i].source.audible() && w.status == .Playing
+        if audible {
+            for k in 0..w.foes.len() {
+                let bit = 1u32 << k.to_u32()
+                if w.waves[i].heard & bit != 0 { continue }
+                let d = w.waves[i].dist[cell_of(w.foes[k].x, w.foes[k].y)] * CELL
+                if d <= r && d <= w.waves[i].reach {
+                    w.waves[i].heard |= bit
+                    let source = w.waves[i].source
+                    let at = Spot { x: w.waves[i].x, y: w.waves[i].y }
+                    let reach = w.waves[i].reach
+                    w.hear(k, source, at, d, reach)
+                }
+            }
+        }
+        if audible || w.waves[i].source == .Mimic {
+            for k in 0..w.doors.len() {
+                if w.doors[k].open > CRYSTAL_OPEN - 0.5 { continue }
+                let d = door_distance(w.waves[i], w.doors[k].tile)
+                if d <= r && w.waves[i].reach - d >= LOUD && r - d < SOUND_SPEED * DT * 1.5 {
+                    if w.doors[k].open <= 0.0 { opened = true }
+                    w.doors[k].open = CRYSTAL_OPEN
+                    let at = center(w.doors[k].tile)
+                    let away = gap(at.x, at.y, w.x, w.y)
+                    w.play(.CrystalOpen, at.x, away, 0.7)
+                }
+            }
+        }
+        if r > w.waves[i].reach + 16.0 {
+            let old = w.waves.swap_remove(i) catch { NotFound { .. } => return }
+            let Wave { dist, .. } = move old
+            if w.pool.len() < 24 { w.pool.push(move dist) }
+        } else {
+            i += 1
+        }
+    }
+    if opened {
+        w.rebuild_solid()
+        // El cristal, al apartarse, brilla.
+        for k in 0..w.doors.len() {
+            if w.doors[k].open >= CRYSTAL_OPEN {
+                let at = center(w.doors[k].tile)
+                let _ = w.emit(.Crystal, at.x, at.y, 70.0, 1.0)
+            }
+        }
+    }
+}
+
+/// Lo que tarda una onda en llegar a la cara más cercana de una puerta cerrada.
+fn door_distance(wave: Wave, tile: u64) -> f32 {
+    let x0 = tile % COLS * 5
+    let y0 = tile / COLS * 5
+    let best = FAR
+    for k in 0..5u64 {
+        best = best.min(wave.dist[(y0 + k) * CW + x0]).min(wave.dist[(y0 + k) * CW + x0 + 4])
+        best = best.min(wave.dist[y0 * CW + x0 + k]).min(wave.dist[(y0 + 4) * CW + x0 + k])
+    }
+    best * CELL
+}
+
+/// Deja en la memoria de luz las celdas que el frente acaba de cruzar.
+fn expose(wave: Wave, before: f32, mut light: [f32]) {
+    let now = wave.r.min(wave.reach) / CELL
+    let far = wave.reach / CELL
+    let tint = wave.source.color()
+    for y in wave.bounds.y0..=wave.bounds.y1 {
+        let row = y * CW
+        for x in wave.bounds.x0..=wave.bounds.x1 {
+            let d = wave.dist[row + x]
+            if d > now || (d <= before && before > 0.0) { continue }
+            let a = wave.strength * (1.0 - d / far).max(0.0).sqrt()
+            let c = (row + x) * 3
+            light[c] = light[c].max(a * tint.r)
+            light[c + 1] = light[c + 1].max(a * tint.g)
+            light[c + 2] = light[c + 2].max(a * tint.b)
+        }
+    }
+}
+
+// ── Monstruos ────────────────────────────────────────────────────────────────────────────────
+
+fn World.hear(mut w: World, k: u64, source: Source, at: Spot, d: f32, reach: f32) {
+    match w.foes[k].kind {
+        .Mimic => {
+            if source != .Mimic && w.foes[k].timer <= 0.0 && w.foes[k].echo <= 0.0 && reach >= 60.0 {
+                w.foes[k].echo = (reach * 1.4).clamp(120.0, 340.0)
+                w.foes[k].timer = MIMIC_DELAY
+            }
+        }
+        .Sleeper => {
+            if w.foes[k].mood == .Calm && reach - d >= LOUD { w.startle(k, at, 0.55) }
+        }
+        .Listener => {
+            // Sobresaltarse cuesta un instante, pero solo la primera vez.
+            if w.foes[k].mood is .Hunting | .Searching {
+                w.foes[k].mood = .Hunting
+                w.chase(k, at)
+            } else if w.foes[k].mood == .Startled {
+                w.foes[k].tx = at.x
+                w.foes[k].ty = at.y
+            } else {
+                w.startle(k, at, 0.38)
+            }
+        }
+    }
+}
+
+fn World.startle(mut w: World, k: u64, at: Spot, pause: f32) {
+    w.foes[k].mood = .Startled
+    w.foes[k].timer = pause
+    w.foes[k].tx = at.x
+    w.foes[k].ty = at.y
+    let x = w.foes[k].x
+    let y = w.foes[k].y
+    let d = w.emit(.Foe, x, y, 40.0, 1.0)
+    w.play(.Alert, x, d * 0.6, 0.8)
+}
+
+fn World.chase(mut w: World, k: u64, at: Spot) {
+    w.foes[k].tx = at.x
+    w.foes[k].ty = at.y
+    w.route(k)
+}
+
+/// Anchura desde el destino: cada baldosa queda marcada con los pasos que le faltan.
+fn World.flow_from(w: World, tile: u64, mut flow: Vec<u16>, mut queue: Vec<u16>) {
+    flow.clear()
+    for _ in 0..TILES { flow.push(LOST) }
+    queue.clear()
+    if !w.passable(tile) { return }
+    flow[tile] = 0
+    queue.push(tile.to_u16())
+    let head: u64 = 0
+    while head < queue.len() {
+        let c = queue[head].to_u64()
+        head += 1
+        let next = flow[c] + 1
+        for n in [c - 1, c + 1, c - COLS, c + COLS] {
+            if flow[n] == LOST && w.passable(n) {
+                flow[n] = next
+                queue.push(n.to_u16())
+            }
+        }
+    }
+}
+
+/// Prepara el camino a `tx, ty`. Si no se puede llegar, vale el punto alcanzable más próximo.
+fn World.route(mut w: World, k: u64) {
+    let flow = std.mem.take(mut w.foes[k].flow)
+    let queue = std.mem.take(mut w.queue)
+    let here = tile_index(w.foes[k].x, w.foes[k].y)
+    let goal = tile_index(w.foes[k].tx, w.foes[k].ty)
+    w.flow_from(goal, mut flow, mut queue)
+    if flow[here] == LOST {
+        w.flow_from(here, mut flow, mut queue)
+        let best = FAR
+        let pick = here
+        for q in queue {
+            let at = center(q.to_u64())
+            let d = gap(at.x, at.y, w.foes[k].tx, w.foes[k].ty)
+            if d < best {
+                best = d
+                pick = q.to_u64()
+            }
+        }
+        let at = center(pick)
+        w.foes[k].tx = at.x
+        w.foes[k].ty = at.y
+        w.flow_from(pick, mut flow, mut queue)
+    }
+    w.foes[k].flow = move flow
+    w.queue = move queue
+}
+
+/// Un paso hacia el destino. Responde si ha llegado (o si no hay manera).
+fn World.advance(mut w: World, k: u64, speed: f32) -> bool {
+    let x = w.foes[k].x
+    let y = w.foes[k].y
+    let here = tile_index(x, y)
+    if w.foes[k].flow.len() != TILES || w.foes[k].flow[here] == LOST { return true }
+    let goal = Spot { x: w.foes[k].tx, y: w.foes[k].ty }
+    let rank = w.foes[k].flow[here]
+    if rank > 0 {
+        let best = rank
+        let pick = here
+        for n in [here - 1, here + 1, here - COLS, here + COLS] {
+            if w.foes[k].flow[n] < best {
+                best = w.foes[k].flow[n]
+                pick = n
+            }
+        }
+        // En diagonal si ambas esquinas están libres: se mueven con más naturalidad.
+        for q in [here - COLS - 1, here - COLS + 1, here + COLS - 1, here + COLS + 1] {
+            if w.foes[k].flow[q] < best {
+                let side = here / COLS * COLS + q % COLS
+                let updown = q / COLS * COLS + here % COLS
+                if w.passable(side) && w.passable(updown) {
+                    best = w.foes[k].flow[q]
+                    pick = q
+                }
+            }
+        }
+        if !w.passable(pick) { return true }
+        goal = center(pick)
+    }
+    let d = gap(goal.x, goal.y, x, y)
+    let pace = speed * DT
+    if rank == 0 && d <= pace.max(1.5) { return true }
+    if d > 0.01 {
+        w.foes[k].x += (goal.x - x) / d * pace.min(d)
+        w.foes[k].y += (goal.y - y) / d * pace.min(d)
+        w.foes[k].stride += pace.min(d)
+    }
+    false
+}
+
+fn World.stomp(mut w: World, k: u64, every: f32, reach: f32, gain: f32) {
+    if w.foes[k].stride < every { return }
+    w.foes[k].stride = 0.0
+    let x = w.foes[k].x
+    let y = w.foes[k].y
+    let d = w.emit(.Foe, x, y, reach, 0.85)
+    w.play(.FoeStep, x, d, gain)
+}
+
+fn World.think(mut w: World) {
+    for k in 0..w.foes.len() {
+        w.foes[k].timer -= DT
+        match w.foes[k].kind {
+            .Mimic => {
+                if w.foes[k].echo > 0.0 && w.foes[k].timer <= 0.0 {
+                    let x = w.foes[k].x
+                    let y = w.foes[k].y
+                    let reach = w.foes[k].echo
+                    let d = w.emit(.Mimic, x, y, reach, 1.1)
+                    w.play(.Mimic, x, d * 0.6, 0.8)
+                    w.foes[k].echo = 0.0
+                    w.foes[k].timer = MIMIC_REST
+                }
+            }
+            .Listener => w.think_listener(k)
+            .Sleeper => w.think_sleeper(k)
+        }
+        w.breathe(k)
+        let touch = if w.foes[k].kind == .Sleeper { 14.0f32 } else { 11.0f32 }
+        if w.foes[k].kind != .Mimic && gap(w.foes[k].x, w.foes[k].y, w.x, w.y) < touch {
+            w.status = .Caught
+            let _ = w.emit(.Death, w.x, w.y, 1100.0, 1.4)
+            w.play(.Death, w.x, 0.0, 1.0)
+            return
+        }
+    }
+}
+
+/// Quietos también se delatan un poco: respiran.
+fn World.breathe(mut w: World, k: u64) {
+    if w.foes[k].mood != .Calm && w.foes[k].kind != .Mimic { return }
+    w.foes[k].breath -= DT
+    if w.foes[k].breath > 0.0 { return }
+    w.foes[k].breath = 3.1
+    let x = w.foes[k].x
+    let y = w.foes[k].y
+    let source: Source = if w.foes[k].kind == .Mimic { .Mimic } else { .Foe }
+    // El imitador tararea sin que nadie le haga caso: sus ondas pequeñas no cuentan como ruido.
+    let d = if source == .Mimic { w.emit(.Voice, x, y, 24.0, 0.5) } else { w.emit(source, x, y, 27.0, 0.6) }
+    w.play(.Breath, x, d, 0.4)
+}
+
+fn World.think_listener(mut w: World, k: u64) {
+    match w.foes[k].mood {
+        .Calm => {
+            if !w.foes[k].patrols || w.foes[k].timer > 0.0 { return }
+            if w.foes[k].flow.is_empty() {
+                let out = w.foes[k].outbound
+                w.foes[k].outbound = !out
+                let at = if out { Spot { x: w.foes[k].home_x, y: w.foes[k].home_y } } else { Spot { x: w.foes[k].post_x, y: w.foes[k].post_y } }
+                w.chase(k, at)
+            }
+            if w.advance(k, FOE_CALM) {
+                w.foes[k].flow.clear()
+                w.foes[k].timer = 1.4
+            }
+            w.stomp(k, 17.0, 32.0, 0.35)
+        }
+        .Startled => {
+            if w.foes[k].timer > 0.0 { return }
+            w.foes[k].mood = .Hunting
+            w.route(k)
+        }
+        .Hunting => {
+            if w.advance(k, FOE_HUNT) {
+                w.foes[k].mood = .Searching
+                w.foes[k].timer = 2.6
+            }
+            w.stomp(k, 18.0, 44.0, 0.7)
+        }
+        .Searching => {
+            // Husmea en círculos cortos.
+            let t = w.time * 5.0 + k.to_f32()
+            let nx = w.foes[k].x + t.cos() * 0.45
+            let ny = w.foes[k].y + t.sin() * 0.45
+            if w.passable(tile_index(nx, ny)) {
+                w.foes[k].x = nx
+                w.foes[k].y = ny
+                w.foes[k].stride += 0.45
+            }
+            w.stomp(k, 13.0, 30.0, 0.4)
+            if w.foes[k].timer <= 0.0 {
+                w.foes[k].mood = .Returning
+                let at = Spot { x: w.foes[k].home_x, y: w.foes[k].home_y }
+                w.chase(k, at)
+            }
+        }
+        .Returning => {
+            if w.advance(k, FOE_CALM * 1.25) {
+                w.foes[k].mood = .Calm
+                w.foes[k].timer = 1.0
+                w.foes[k].outbound = false
+                w.foes[k].flow.clear()
+            }
+            w.stomp(k, 17.0, 32.0, 0.35)
+        }
+    }
+}
+
+fn World.think_sleeper(mut w: World, k: u64) {
+    match w.foes[k].mood {
+        .Startled => {
+            if w.foes[k].timer > 0.0 { return }
+            w.foes[k].mood = .Hunting
+            w.route(k)
+        }
+        .Hunting => {
+            if w.advance(k, SLEEPER_HUNT) { w.foes[k].mood = .Calm }
+            w.stomp(k, 24.0, 62.0, 1.0)
+        }
+        _ => ()
+    }
+}

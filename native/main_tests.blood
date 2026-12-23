@@ -1,0 +1,37 @@
+namespace eco.native
+
+fn key(kind: u32, scancode: u32) -> [u32; 32] {
+    let e: [u32; 32] = [0u32; 32]
+    e[0] = kind
+    e[4] = scancode
+    e
+}
+
+test "un toque breve no se pierde y una tecla soltada deja de contar" {
+    let c = Controls.new()
+    c.take(key(0x300, 26))
+    c.take(key(0x301, 26))
+    assert c.bits() == 1
+    c.tapped = 0
+    assert c.bits() == 0
+}
+
+test "perder el foco suelta los mandos" {
+    let c = Controls.new()
+    c.take(key(0x300, 44))
+    c.take(key(0x401, 1))
+    c.tapped = 0
+    assert c.bits() == 32u32 | MOUSE
+    let blur: [u32; 32] = [0u32; 32]
+    blur[0] = 0x200
+    blur[3] = 13
+    c.take(blur)
+    assert c.bits() == 0
+}
+
+test "un guardado ilegible vale cero" {
+    assert parse_save("262154\n") == 262154
+    assert parse_save("hola") == 0
+    assert parse_save("") == 0
+    assert parse_save("99999999999999999999") == 0
+}

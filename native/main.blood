@@ -1,0 +1,244 @@
+/// El anfitrión de escritorio. Hace lo mismo que `web/host.js`: prestar pantalla, altavoz y mandos.
+namespace eco.native
+
+/// Lo justo de SDL2. Los punteros opacos viajan como `u64`; cero es `NULL`.
+extern service Sdl {
+    fn init(flags: u32) -> i32 = "SDL_Init"
+    fn quit() = "SDL_Quit"
+    fn hint(name: std.ffi.CStr, value: std.ffi.CStr) -> i32 = "SDL_SetHint"
+    fn create_window(title: std.ffi.CStr, x: i32, y: i32, w: i32, h: i32, flags: u32) -> u64 = "SDL_CreateWindow"
+    fn set_fullscreen(window: u64, flags: u32) -> i32 = "SDL_SetWindowFullscreen"
+    fn create_renderer(window: u64, index: i32, flags: u32) -> u64 = "SDL_CreateRenderer"
+    fn logical_size(renderer: u64, w: i32, h: i32) -> i32 = "SDL_RenderSetLogicalSize"
+    fn create_texture(renderer: u64, format: u32, access: i32, w: i32, h: i32) -> u64 = "SDL_CreateTexture"
+    fn update_texture(texture: u64, rect: u64, @ptr pixels: [u32], pitch: i32) -> i32 = "SDL_UpdateTexture"
+    fn draw_color(renderer: u64, r: u8, g: u8, b: u8, a: u8) -> i32 = "SDL_SetRenderDrawColor"
+    fn clear(renderer: u64) -> i32 = "SDL_RenderClear"
+    fn copy(renderer: u64, texture: u64, from: u64, to: u64) -> i32 = "SDL_RenderCopy"
+    fn present(renderer: u64) = "SDL_RenderPresent"
+    fn system_cursor(id: i32) -> u64 = "SDL_CreateSystemCursor"
+    fn set_cursor(cursor: u64) = "SDL_SetCursor"
+    fn poll(@ptr mut event: [u32]) -> i32 = "SDL_PollEvent"
+    fn open_audio(device: u64, capture: i32, want: AudioSpec, got: u64, changes: i32) -> u32 = "SDL_OpenAudioDevice"
+    fn pause_audio(device: u32, on: i32) = "SDL_PauseAudioDevice"
+    fn queue_audio(device: u32, @ptr samples: [f32], bytes: u32) -> i32 = "SDL_QueueAudio"
+    fn queued(device: u32) -> u32 = "SDL_GetQueuedAudioSize"
+    fn counter() -> u64 = "SDL_GetPerformanceCounter"
+    fn frequency() -> u64 = "SDL_GetPerformanceFrequency"
+    fn delay(ms: u32) = "SDL_Delay"
+}
+
+@repr(C)
+@derive(Copy)
+pub struct AudioSpec {
+    pub freq: i32
+    pub format: u16
+    pub channels: u8
+    pub silence: u8
+    pub samples: u16
+    pub padding: u16
+    pub size: u32
+    pub callback: u64
+    pub userdata: u64
+}
+
+const RATE: i32 = 48000
+const BLOCK: u64 = 512
+/// Bytes en cola que el altavoz mantiene por delante: unos 43 ms.
+const AHEAD: u32 = 16384
+
+const MOUSE: u32 = 128
+const BACK: u32 = 512
+/// Teclas que solo entiende la ventana.
+const FULLSCREEN: u32 = 0x80000000
+
+/// Del código físico de SDL a los mandos del juego; la posición manda, no la letra impresa.
+pub fn key_bit(scancode: u32) -> u32 {
+    match scancode {
+        82 | 26 => 1
+        81 | 22 => 2
+        80 | 4 => 4
+        79 | 7 => 8
+        225 | 229 => 16
+        44 => 32
+        8 => 64
+        40 | 88 => 256
+        41 => BACK
+        21 => 1024
+        17 => 2048
+        15 => 4096
+        68 => FULLSCREEN
+        _ => 0
+    }
+}
+
+pub struct Controls {
+    pub keys: [bool; 256]
+    pub mouse: bool = false
+    /// Pulsaciones más cortas que un fotograma, para que no se pierdan.
+    pub tapped: u32 = 0
+    pub mx: f32 = 320.0
+    pub my: f32 = 180.0
+    pub quit: bool = false
+}
+
+pub fn Controls.new() -> Controls { Controls { keys: [false; 256] } }
+
+pub fn Controls.bits(c: Controls) -> u32 {
+    let bits = c.tapped | (if c.mouse { MOUSE } else { 0u32 })
+    for k in 0..256u64 { if c.keys[k] { bits |= key_bit(k.to_u32()) } }
+    bits
+}
+
+/// Lee un `SDL_Event` por sus palabras de 32 bits.
+pub fn Controls.take(mut c: Controls, e: [u32]) {
+    match e[0] {
+        0x100 => c.quit = true
+        // Al perder el foco se sueltan todas las teclas.
+        0x200 => if e[3] & 255u32 == 13 {
+            c.keys = [false; 256]
+            c.mouse = false
+        }
+        0x300 => {
+            let k = e[4].to_u64()
+            if k < 256 {
+                if !c.keys[k] { c.tapped |= key_bit(e[4]) }
+                c.keys[k] = true
+            }
+        }
+        0x301 => if e[4] < 256 { c.keys[e[4].to_u64()] = false }
+        0x400 => {
+            c.mx = e[5].to_i32().to_f32()
+            c.my = e[6].to_i32().to_f32()
+        }
+        0x401 | 0x402 => if e[4] & 255u32 == 1 {
+            c.mouse = e[0] == 0x401
+            if c.mouse { c.tapped |= MOUSE }
+            c.mx = e[5].to_i32().to_f32()
+            c.my = e[6].to_i32().to_f32()
+        }
+        _ => ()
+    }
+}
+
+/// Dónde vive el progreso: la carpeta de datos del usuario.
+fn save_dir() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("XDG_DATA_HOME") is .Some(d) && !d.is_empty() { return "$d/eco" }
+    let home = std.sys.Env.var("HOME") ?? "."
+    "$home/.local/share/eco"
+}
+
+fn load(path: str) -> u32 needs { std.sys.Fs } {
+    // Sin partida guardada, o con una ilegible, se empieza de cero.
+    let text = std.sys.Fs.read_text(path) catch { std.sys.IoError { .. } => "0", std.Malformed { .. } => "0" }
+    parse_save(text)
+}
+
+pub fn parse_save(text: str) -> u32 {
+    let n: u64 = 0
+    for c in text.trim().chars() {
+        if c < 48 || c > 57 || n > 100000000 { return 0 }
+        n = n * 10 + (c - 48).to_u64()
+    }
+    n.to_u32()
+}
+
+fn store(dir: str, path: str, save: u32) needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.Fs.write(path, std.bytes.of_str("$save"))?
+    } catch {
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("eco: could not save progress to $path")
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let dir = save_dir()
+    let path = "$dir/save"
+    let saved = load(path)
+    let game = eco.Game.new(saved)
+    let pixels: Vec<u32> = Vec.filled(eco.VIEW_W * eco.VIEW_H, 0u32)
+    let left: Vec<f32> = Vec.filled(BLOCK, 0.0f32)
+    let right: Vec<f32> = Vec.filled(BLOCK, 0.0f32)
+    let mixed: Vec<f32> = Vec.filled(BLOCK * 2, 0.0f32)
+    let event: [u32; 32] = [0u32; 32]
+
+    provide { Sdl } {
+        // Vídeo y audio; los eventos van incluidos.
+        if Sdl.init(0x20) != 0 {
+            std.sys.Stdio.eprintln("eco: SDL could not open a display")
+            return 1
+        }
+        defer { Sdl.quit() }
+        let _ = Sdl.hint(c"SDL_RENDER_SCALE_QUALITY", c"nearest")
+        // Centrada, redimensionable y con píxeles reales en pantallas densas.
+        let window = Sdl.create_window(c"Eco", 0x2fff0000, 0x2fff0000, 1280, 720, 0x2020)
+        let renderer = if window == 0 { 0u64 } else { Sdl.create_renderer(window, 0 - 1, 4) }
+        // Si no hay sincronía vertical ni tarjeta, vale cualquiera.
+        if renderer == 0 && window != 0 { renderer = Sdl.create_renderer(window, 0 - 1, 0) }
+        if renderer == 0 {
+            std.sys.Stdio.eprintln("eco: SDL could not create a window")
+            return 1
+        }
+        let _ = Sdl.logical_size(renderer, 640, 360)
+        let _ = Sdl.draw_color(renderer, 3, 4, 8, 255)
+        // ABGR8888: los mismos bytes RGBA que pinta el juego. Acceso de escritura continua.
+        let texture = Sdl.create_texture(renderer, 0x16762004, 1, 640, 360)
+        Sdl.set_cursor(Sdl.system_cursor(3))
+
+        // Sin altavoz también se puede jugar.
+        let sound: u32 = if Sdl.init(0x10) == 0 {
+            Sdl.open_audio(0, 0, AudioSpec { freq: RATE, format: 0x8120, channels: 2, silence: 0, samples: 512, padding: 0, size: 0, callback: 0, userdata: 0 }, 0, 0)
+        } else { 0 }
+        if sound != 0 { Sdl.pause_audio(sound, 0) }
+
+        let controls = Controls.new()
+        let ticks = Sdl.frequency().to_f64()
+        let last = Sdl.counter()
+        let debt: f64 = 0.0
+        let full = false
+        while !controls.quit {
+            while Sdl.poll(mut event) != 0 { controls.take(event) }
+            let now = Sdl.counter()
+            debt = (debt + (now - last).to_f64() / ticks).min(0.1)
+            last = now
+            // Nada cambia entre pasos: ni se repinta ni se gasta batería.
+            if debt < 1.0 / 60.0 {
+                Sdl.delay(1)
+                continue
+            }
+            while debt >= 1.0 / 60.0 {
+                let bits = controls.bits()
+                if controls.tapped & FULLSCREEN != 0 {
+                    full = !full
+                    let _ = Sdl.set_fullscreen(window, if full { 0x1001 } else { 0 })
+                }
+                // En la portada, Escape cierra el juego.
+                if game.screen == .Title && controls.tapped & BACK != 0 { controls.quit = true }
+                controls.tapped = 0
+                game.step(bits & 0x7fffffffu32, controls.mx, controls.my)
+                debt -= 1.0 / 60.0
+            }
+            game.paint(mut pixels)
+            let _ = Sdl.update_texture(texture, 0, pixels, 2560)
+            let _ = Sdl.clear(renderer)
+            let _ = Sdl.copy(renderer, texture, 0, 0)
+            Sdl.present(renderer)
+            if sound != 0 {
+                while Sdl.queued(sound) < AHEAD {
+                    game.synth.render(mut left, mut right, RATE.to_f32())
+                    for i in 0..BLOCK {
+                        mixed[i * 2] = left[i]
+                        mixed[i * 2 + 1] = right[i]
+                    }
+                    if Sdl.queue_audio(sound, mixed, (BLOCK * 8).to_u32()) != 0 { break }
+                }
+            }
+            if game.save() != saved {
+                saved = game.save()
+                store(dir, path, saved)
+            }
+        }
+    }
+    0
+}

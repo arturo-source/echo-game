@@ -1,0 +1,58 @@
+/// Las reglas del juego en números. Distancias en píxeles, tiempos en segundos.
+namespace eco
+
+pub const TILE: f32 = 20.0
+pub const COLS: u64 = 32
+pub const ROWS: u64 = 17
+pub const TILES: u64 = 544
+
+/// El sonido se propaga en una rejilla más fina: 5x5 celdas por baldosa.
+pub const CELL: f32 = 4.0
+pub const CW: u64 = 160
+pub const CH: u64 = 85
+pub const CELLS: u64 = 13600
+pub const FAR: f32 = 1000000.0
+
+pub const VIEW_W: u64 = 640
+pub const VIEW_H: u64 = 360
+pub const WORLD_H: u64 = 340
+
+pub const DT: f32 = 0.016666668
+pub const TAU: f32 = 6.2831855
+
+pub const SOUND_SPEED: f32 = 300.0
+/// Cuánto queda de luz tras un fotograma; la imagen aguanta unos dos segundos.
+pub const LIGHT_KEEP: f32 = 0.984
+
+pub const WALK_SPEED: f32 = 64.0
+pub const SNEAK_SPEED: f32 = 29.0
+pub const BODY: f32 = 5.0
+pub const STEP_REACH: f32 = 64.0
+pub const SNEAK_FACTOR: f32 = 0.35
+pub const STEP_EVERY: f32 = 17.0
+pub const WET_TIME: f32 = 4.0
+pub const DRIP_REACH: f32 = 42.0
+
+pub const WHISTLE_MIN: f32 = 90.0
+pub const WHISTLE_MAX: f32 = 270.0
+pub const WHISTLE_CHARGE: f32 = 0.75
+
+pub const THROW_MIN: f32 = 30.0
+pub const THROW_MAX: f32 = 200.0
+pub const THROW_SPEED: f32 = 250.0
+pub const STONE_REACH: f32 = 130.0
+pub const BELL_REACH: f32 = 900.0
+
+pub const FOE_CALM: f32 = 34.0
+pub const FOE_HUNT: f32 = 92.0
+pub const SLEEPER_HUNT: f32 = 128.0
+/// Lo que tiene que sobrarle a una onda al llegar para despertar a un durmiente o abrir un cristal.
+pub const LOUD: f32 = 60.0
+pub const CRYSTAL_OPEN: f32 = 4.0
+pub const MIMIC_DELAY: f32 = 1.0
+pub const MIMIC_REST: f32 = 3.5
+
+@inline
+pub fn umin(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+@inline
+pub fn umax(a: u64, b: u64) -> u64 { if a > b { a } else { b } }

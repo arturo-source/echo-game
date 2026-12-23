@@ -1,0 +1,206 @@
+/// Todo lo que suena se sintetiza aquí, muestra a muestra: no hay ni un archivo de audio.
+/// Cada voz es una fórmula corta; la cueva la pone una reverberación de Schroeder.
+namespace eco
+
+@derive(Copy)
+pub struct Voice {
+    cue: Cue
+    t: f32
+    dur: f32
+    gain: f32
+    pan: f32
+    pitch: f32
+    seed: u32
+    low: f32
+}
+
+pub struct Echo { line: Vec<f32>, at: u64, damp: f32 }
+
+pub struct Synth {
+    voices: Vec<Voice>
+    combs: Vec<Echo>
+    passes: Vec<Echo>
+    seed: u32
+    t: f32
+    drone: f32
+    hiss: f32
+    beat: f32
+    /// Cercanía del monstruo más próximo, 0..1: acelera el corazón.
+    pub dread: f32
+    pub mute: bool
+}
+
+fn new_echo(n: u64) -> Echo { Echo { line: Vec.filled(n, 0.0f32), at: 0, damp: 0.0 } }
+
+pub fn Synth.new() -> Synth {
+    Synth {
+        voices: []
+        combs: [new_echo(1557), new_echo(1617), new_echo(1491), new_echo(1422), new_echo(1277), new_echo(1356)]
+        passes: [new_echo(225), new_echo(556), new_echo(341), new_echo(441)]
+        seed: 0x9e3779b9, t: 0.0, drone: 0.0, hiss: 0.0, beat: 0.0, dread: 0.0, mute: false
+    }
+}
+
+fn length_of(c: Cue) -> f32 {
+    match c {
+        .Bell => 5.0
+        .Death => 2.2
+        .Win => 2.6
+        .VoicePick => 2.2
+        .Fall => 1.6
+        .Whistle | .Mimic | .CrystalOpen | .Voice | .Exit | .Breath => 1.3
+        .StoneMetal | .StepMetal => 0.9
+        _ => 0.45
+    }
+}
+
+pub fn Synth.play(mut s: Synth, e: Sfx) {
+    if s.voices.len() >= 28 { return }
+    s.seed = s.seed.wrapping_mul(1664525).wrapping_add(1013904223)
+    // Dos pasos nunca suenan iguales.
+    let wobble = 0.94 + (s.seed >> 16u32 & 255u32).to_f32() / 255.0 * 0.12
+    s.voices.push(Voice { cue: e.cue, t: 0.0, dur: length_of(e.cue), gain: e.gain, pan: e.pan, pitch: e.pitch * wobble, seed: s.seed | 1u32, low: 0.0 })
+}
+
+@overflow(wrap)
+@inline
+fn noise(mut seed: u32) -> f32 {
+    seed ^= seed << 13u32
+    seed ^= seed >> 17u32
+    seed ^= seed << 5u32
+    (seed >> 8u32).to_f32() / 8388608.0 - 1.0
+}
+
+@inline
+fn tone(t: f32, hz: f32) -> f32 {
+    let p = t * hz
+    ((p - p.floor()) * TAU).sin()
+}
+
+@inline
+fn fall(t: f32, rate: f32) -> f32 { (-t * rate).exp() }
+
+/// Ruido filtrado por un paso bajo de un polo.
+@inline
+fn hush(mut v: Voice, cut: f32) -> f32 {
+    v.low += (noise(mut v.seed) - v.low) * cut
+    v.low
+}
+
+/// Nota que entra en el instante `at` y se apaga sola.
+@inline
+fn note(t: f32, at: f32, hz: f32, rate: f32) -> f32 {
+    if t < at { 0.0 } else { (tone(t - at, hz) + 0.3 * tone(t - at, hz * 2.0)) * fall(t - at, rate) }
+}
+
+fn sample(mut v: Voice) -> f32 {
+    let t = v.t
+    let p = v.pitch
+    match v.cue {
+        .StepStone => tone(t, 95.0 * p) * fall(t, 38.0) * 0.8 + hush(mut v, 0.35) * fall(t, 60.0) * 0.7
+        .StepGrass => hush(mut v, 0.5) * fall(t, 26.0) * (t * 90.0).min(1.0) * 0.5
+        .StepMetal => (tone(t, 212.0 * p) * 0.5 + tone(t, 547.0 * p) * 0.35 + tone(t, 1130.0 * p) * 0.2) * fall(t, 7.5) + hush(mut v, 0.6) * fall(t, 70.0)
+        .StepWater => hush(mut v, 0.22 + 0.2 * fall(t, 12.0)) * fall(t, 13.0) * 1.5 + tone(t, (420.0 + 900.0 * t) * p) * fall(t, 24.0) * 0.25
+        .Drip => tone(t, (820.0 + 2600.0 * t) * p) * fall(t, 30.0) * 0.7
+        .Whistle => {
+            // El dedo tarda en encontrar la nota.
+            let hz = (1080.0 + 160.0 * (1.0 - fall(t, 14.0)) + 9.0 * tone(t, 6.0)) * p
+            let env = (t * 26.0).min(1.0) * (if t < 0.26 { 1.0f32 } else { fall(t - 0.26, 9.0) })
+            v.low += hz / 44100.0
+            (v.low.fract() * TAU).sin() * env * 0.5 + noise(mut v.seed) * env * 0.035
+        }
+        .Throw => hush(mut v, 0.25) * (t * 14.0).min(1.0) * fall(t, 11.0) * 0.8
+        .StoneHit => tone(t, 310.0 * p) * fall(t, 45.0) + hush(mut v, 0.7) * fall(t, 80.0) + bounce(t, 0.13, 420.0 * p) * 0.4 + bounce(t, 0.21, 470.0 * p) * 0.2
+        .StoneGrass => hush(mut v, 0.3) * fall(t, 30.0) * 0.8
+        .StoneWater => tone(t, (240.0 + 1500.0 * t) * p) * fall(t, 13.0) * 0.8 + hush(mut v, 0.4) * fall(t, 11.0) * 1.2
+        .StoneMetal => (tone(t, 266.0 * p) * 0.6 + tone(t, 691.0 * p) * 0.5 + tone(t, 1373.0 * p) * 0.35 + tone(t, 2210.0 * p) * 0.2) * fall(t, 5.0)
+        .Bell => {
+            let f = 392.0
+            (tone(t, f * 0.5) * fall(t, 0.7) + tone(t, f) * fall(t, 1.1) * 0.8 + tone(t, f * 1.19) * fall(t, 1.6) * 0.5
+                + tone(t, f * 1.5) * fall(t, 2.0) * 0.35 + tone(t, f * 2.0) * fall(t, 2.4) * 0.4 + tone(t, f * 2.74) * fall(t, 4.0) * 0.25) * 0.55
+        }
+        .Breath => hush(mut v, 0.05) * (t * BREATH_ARC).sin().max(0.0) * fall(t, 1.4) * 3.4
+        .Alert => (tone(t, 640.0 - 700.0 * t) * tone(t, 53.0) + hush(mut v, 0.3)) * (t * 40.0).min(1.0) * fall(t, 8.0) * 0.9
+        .FoeStep => tone(t, 58.0 * p) * fall(t, 20.0) * 1.3 + hush(mut v, 0.12) * fall(t, 30.0) * 1.4
+        .Mimic => {
+            let hz = 760.0 + 130.0 * (1.0 - fall(t, 9.0)) + 26.0 * tone(t, 9.0)
+            let env = (t * 18.0).min(1.0) * (if t < 0.34 { 1.0f32 } else { fall(t - 0.34, 6.0) })
+            v.low += hz / 44100.0
+            (v.low.fract() * TAU).sin() * tone(t, 87.0) * env * 0.8
+        }
+        .CrystalOpen => note(t, 0.0, 1318.0, 6.0) * 0.4 + note(t, 0.06, 1760.0, 5.0) * 0.35 + note(t, 0.12, 2637.0, 5.0) * 0.25
+        .CrystalShut => note(t, 0.0, 1760.0, 14.0) * 0.35 + note(t, 0.05, 880.0, 12.0) * 0.4
+        .Exit => (tone(t, 293.7) + tone(t, 440.0) * 0.6) * (t * 5.0).min(1.0) * fall(t, 3.2) * 0.5
+        .Voice => (tone(t, 880.0) + tone(t, 1108.7) * 0.6) * (t * 9.0).min(1.0) * fall(t, 5.0) * 0.4
+        .Pick => note(t, 0.0, 520.0, 24.0) * 0.4 + note(t, 0.07, 780.0, 22.0) * 0.4
+        .VoicePick => note(t, 0.0, 659.3, 3.0) * 0.3 + note(t, 0.16, 830.6, 3.0) * 0.3 + note(t, 0.32, 987.8, 2.5) * 0.3 + note(t, 0.52, 1318.5, 2.0) * 0.25
+        .Win => note(t, 0.0, 293.7, 2.4) * 0.35 + note(t, 0.14, 440.0, 2.2) * 0.35 + note(t, 0.28, 587.3, 2.0) * 0.35 + note(t, 0.46, 740.0, 1.6) * 0.3
+        .Death => (tone(t, 210.0 - 70.0 * t) * tone(t, 31.0) + tone(t, 217.0 - 74.0 * t) * 0.7 + hush(mut v, 0.45) * 1.2) * (t * 60.0).min(1.0) * fall(t, 2.6)
+        .Fall => tone(t, 500.0 * fall(t, 1.6)) * fall(t, 2.4) * (t * 20.0).min(1.0) * 0.4
+        .Blip => note(t, 0.0, 640.0, 40.0) * 0.4
+    }
+}
+
+const BREATH_ARC: f32 = 2.4
+
+@inline
+fn bounce(t: f32, at: f32, hz: f32) -> f32 { if t < at { 0.0 } else { tone(t - at, hz) * fall(t - at, 70.0) } }
+
+fn Echo.comb(mut e: Echo, x: f32, feed: f32) -> f32 {
+    let out = e.line[e.at]
+    e.damp = out * 0.62 + e.damp * 0.38
+    e.line[e.at] = x + e.damp * feed
+    e.at = if e.at + 1 < e.line.len() { e.at + 1 } else { 0 }
+    out
+}
+
+fn Echo.pass(mut e: Echo, x: f32) -> f32 {
+    let held = e.line[e.at]
+    let out = held - x * 0.5
+    e.line[e.at] = x + held * 0.5
+    e.at = if e.at + 1 < e.line.len() { e.at + 1 } else { 0 }
+    out
+}
+
+/// Mezcla el siguiente bloque en los dos canales.
+pub fn Synth.render(mut s: Synth, mut left: [f32], mut right: [f32], rate: f32) {
+    let dt = 1.0 / rate
+    let n = umin(left.len(), right.len())
+    for i in 0..n {
+        let l: f32 = 0.0
+        let r: f32 = 0.0
+        for v in mut s.voices {
+            if v.t >= v.dur { continue }
+            // Las voces llegan a cero antes de cortarse, para que no chasqueen.
+            let tail = ((v.dur - v.t) * 40.0).min(1.0)
+            let x = sample(mut v) * v.gain * tail
+            v.t += dt
+            l += x * (1.0 - v.pan).min(1.0)
+            r += x * (1.0 + v.pan).min(1.0)
+        }
+        let send = (l + r) * 0.16
+        let wl = s.combs[0].comb(send, 0.84) + s.combs[1].comb(send, 0.82) + s.combs[2].comb(send, 0.83)
+        let wr = s.combs[3].comb(send, 0.84) + s.combs[4].comb(send, 0.82) + s.combs[5].comb(send, 0.83)
+        let pl = s.passes[0].pass(wl)
+        let pr = s.passes[2].pass(wr)
+        let echo_l = s.passes[1].pass(pl)
+        let echo_r = s.passes[3].pass(pr)
+
+        // El fondo: dos graves que baten y el aire de la cueva.
+        s.t += dt
+        if s.t > 64.0 { s.t -= 64.0 }
+        let swell = 0.6 + 0.4 * tone(s.t, 0.0625)
+        s.drone = (tone(s.t, 55.0) + tone(s.t, 55.25) + 0.5 * tone(s.t, 82.5)) * 0.016 * swell
+        s.hiss += (noise(mut s.seed) - s.hiss) * 0.02
+        let bed = s.drone + s.hiss * 0.05
+
+        s.beat += dt * (0.8 + s.dread * 1.6)
+        if s.beat > 1.0 { s.beat -= 1.0 }
+        let thump = (tone(s.beat, 52.0) * fall(s.beat, 22.0) + (if s.beat > 0.24 { tone(s.beat - 0.24, 46.0) * fall(s.beat - 0.24, 24.0) * 0.7 } else { 0.0f32 })) * s.dread * 0.5
+
+        let vol: f32 = if s.mute { 0.0 } else { 0.8 }
+        left[i] = ((l + echo_l + bed + thump) * vol).tanh()
+        right[i] = ((r + echo_r + bed + thump) * vol).tanh()
+    }
+    s.voices.retain { v => v.t < v.dur }
+}

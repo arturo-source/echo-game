@@ -1,0 +1,27 @@
+namespace eco
+
+test "en campo abierto el sonido mide la distancia recta" {
+    let solid: Vec<u8> = Vec.filled(CELLS, 0u8)
+    let dist: Vec<f32> = Vec.filled(CELLS, 0.0f32)
+    let s = Scratch.new()
+    let _ = flood(mut dist, mut s, solid, 320.0, 170.0, 120.0)
+    let right = dist[cell_of(400.0, 170.0)] * CELL
+    let diag = dist[cell_of(376.0, 226.0)] * CELL
+    assert (right - 80.0).abs() < 5.0
+    assert (diag - 79.0).abs() < 7.0
+    assert dist[cell_of(600.0, 170.0)] == FAR
+}
+
+test "una pared obliga al sonido a rodearla" {
+    let solid: Vec<u8> = Vec.filled(CELLS, 0u8)
+    for y in 0..60u64 {
+        for x in 80..85u64 { solid[y * CW + x] = 1u8 }
+    }
+    let dist: Vec<f32> = Vec.filled(CELLS, 0.0f32)
+    let s = Scratch.new()
+    let _ = flood(mut dist, mut s, solid, 300.0, 100.0, 600.0)
+    let across = dist[cell_of(360.0, 100.0)] * CELL
+    assert across > 280.0 && across < 330.0
+    assert dist[40 * CW + 80] < FAR
+    assert dist[20 * CW + 82] == FAR
+}

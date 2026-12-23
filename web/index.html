@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!--
+@@NOTICES@@
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eco</title>
+<meta name="description" content="A 2D stealth puzzle game played in the dark, where you only see what makes a sound.">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #030408; overflow: hidden; }
+  body { display: grid; place-items: center; }
+  canvas { display: block; image-rendering: pixelated; cursor: crosshair; outline: none; touch-action: none; }
+  #error { position: fixed; inset: auto 0 0 0; margin: 0; padding: 12px 16px; font: 14px/1.4 ui-monospace, monospace; color: #ff9c8c; background: #1a0808; }
+</style>
+</head>
+<body>
+<canvas id="screen" width="640" height="360" tabindex="0" aria-label="Eco, a stealth game in the dark. Played with keyboard and mouse."></canvas>
+<p id="error" role="alert" hidden></p>
+<script type="text/plain" id="wasm">
+@@WASM@@
+</script>
+<script>
+@@HOST@@
+</script>
+</body>
+</html>

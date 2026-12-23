@@ -1,0 +1,84 @@
+namespace eco
+
+fn press(mut g: Game, bits: u32, frames: u64) {
+    for _ in 0..frames { g.step(bits, 0.0, 0.0) }
+}
+
+test "de la portada al segundo nivel, y el progreso se guarda" {
+    let g = Game.new(0)
+    press(mut g, 0, 30)
+    assert g.screen == .Title && g.unlocked == 1
+    press(mut g, CONFIRM, 1)
+    press(mut g, 0, 5)
+    assert g.screen == .Play && g.level == 0
+    for leg in [(DOWN, 56u64), (RIGHT, 94), (DOWN, 80), (LEFT, 100), (DOWN, 60), (RIGHT, 140), (UP, 42), (RIGHT, 195), (DOWN, 76), (RIGHT, 50)] {
+        press(mut g, leg.0, leg.1)
+    }
+    assert g.screen == .Cleared
+    assert g.save() & 255u32 == 2
+    press(mut g, 0, 60)
+    press(mut g, CONFIRM, 1)
+    assert g.screen == .Play && g.level == 1
+    press(mut g, 0, 1)
+    press(mut g, BACK, 1)
+    assert g.screen == .Title
+    assert Game.new(g.save()).unlocked == 2
+}
+
+test "un guardado corrupto no rompe nada" {
+    assert Game.new(0xffffffff).unlocked == LEVEL_COUNT
+    assert Game.new(0).unlocked == 1
+}
+
+test "atrapado: el nivel vuelve a empezar solo" {
+    let g = Game.new(10)
+    g.enter(2)
+    g.world.x = g.world.foes[0].x
+    g.world.y = g.world.foes[0].y
+    press(mut g, 0, 2)
+    assert g.world.status == .Caught && g.deaths == 1
+    press(mut g, 0, 200)
+    assert g.world.status == .Playing && g.level == 2
+}
+
+test "el altavoz nunca recibe basura" {
+    let s = Synth.new()
+    let left: Vec<f32> = Vec.filled(2048, 0.0f32)
+    let right: Vec<f32> = Vec.filled(2048, 0.0f32)
+    for cue in [Cue.Bell, Cue.Death, Cue.Whistle, Cue.Mimic, Cue.StoneMetal, Cue.Fall, Cue.Alert, Cue.StepWater, Cue.Breath] {
+        s.play(Sfx { cue, gain: 1.0, pan: 0.3, pitch: 1.0 })
+        s.render(mut left, mut right, 48000.0)
+        for v in left { assert v.is_finite() && v.abs() <= 1.0 }
+        for v in right { assert v.is_finite() && v.abs() <= 1.0 }
+    }
+}
+
+test "tras el décimo nivel llega el final, y del final se vuelve a la portada" {
+    let g = Game.new(10)
+    let px: Vec<u32> = Vec.filled(VIEW_W * VIEW_H, 0u32)
+    g.enter(9)
+    press(mut g, 0, 5)
+    g.world.x = g.world.exit.x
+    g.world.y = g.world.exit.y
+    press(mut g, 0, 60)
+    assert g.screen == .Cleared
+    g.paint(mut px)
+    press(mut g, CONFIRM, 1)
+    assert g.screen == .Ending
+    press(mut g, 0, 400)
+    g.paint(mut px)
+    press(mut g, CONFIRM, 1)
+    assert g.screen == .Title
+}
+
+test "inglés de serie; L cambia el idioma y el guardado lo recuerda" {
+    let g = Game.new(3)
+    assert g.lang == .English
+    press(mut g, SPEAK, 3)
+    assert g.lang == .Spanish
+    let again = Game.new(g.save())
+    assert again.lang == .Spanish && again.unlocked == 3
+    press(mut g, 0, 1)
+    press(mut g, SPEAK, 1)
+    assert g.lang == .English
+}

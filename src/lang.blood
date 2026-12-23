@@ -1,0 +1,13 @@
+/// Los idiomas. Cada texto lleva sus versiones juntas: si falta una, no compila.
+namespace eco
+
+@derive(Copy, Eq, Show)
+pub enum Lang { English, Spanish }
+
+pub fn Lang.next(l: Lang) -> Lang { match l { .English => .Spanish, .Spanish => .English } }
+
+pub struct Text { pub en: str, pub es: str }
+
+pub fn Text.pick(t: Text, l: Lang) -> view str {
+    match l { .English => t.en, .Spanish => t.es }
+}

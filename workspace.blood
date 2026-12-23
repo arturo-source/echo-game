@@ -1,0 +1,5 @@
+/// Dos paquetes: el juego, que no toca el exterior, y su ventana nativa.
+Workspace {
+    toolchain: "0.0.19"
+    members: [".", "native"]
+}

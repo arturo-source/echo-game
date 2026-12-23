@@ -1,0 +1,14 @@
+/// Ventana, altavoz y mandos de escritorio para Eco, sobre SDL2.
+Package {
+    name: "eco-native"
+    version: "0.1.0"
+    entry: "eco.native.main"
+    deps: [Dep { name: "eco", source: .Path { path: ".." }, allow_ffi: true }]
+    caps: [.Env, .Fs, .Stdio]
+    ffi: Ffi {
+        symbols: ["SDL_*"]
+        // Si falta el paquete de desarrollo, `env.sh` enlaza la SDL2 del sistema.
+        linux: Link { libs: ["SDL2"] }
+        macos: Link { libs: ["SDL2"], ld_flags: ["-L/opt/homebrew/lib", "-L/usr/local/lib"] }
+    }
+}

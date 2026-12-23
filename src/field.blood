@@ -1,0 +1,136 @@
+/// Propagación del sonido. En vez de trazar rayos se resuelve la ecuación eikonal con una marcha
+/// rápida: cada celda guarda lo que recorre el sonido para llegar, doblando esquinas. Lo que se
+/// ilumina y lo que oyen los monstruos sale de este mismo campo, así que el juego no puede mentir.
+namespace eco
+
+@derive(Copy, Eq, Show)
+pub struct Bounds { pub x0: u64, pub y0: u64, pub x1: u64, pub y1: u64 }
+
+@derive(Copy)
+pub struct Rim { cell: u64, value: f32 }
+
+/// Memoria de trabajo que se reutiliza de una onda a la siguiente.
+pub struct Scratch { heap: Vec<u64>, rim: Vec<Rim> }
+
+pub fn Scratch.new() -> Scratch { Scratch { heap: [], rim: [] } }
+
+@inline
+fn heap_key(d: f32, cell: u64) -> u64 { ((d * 1024.0).to_u64() << 32u64) | cell }
+
+fn heap_push(mut h: Vec<u64>, key: u64) {
+    h.push(key)
+    let i: u64 = h.len() - 1
+    while i > 0 {
+        let up = (i - 1) / 2
+        if h[up] <= h[i] { break }
+        h.swap(up, i)
+        i = up
+    }
+}
+
+fn heap_pop(mut h: Vec<u64>) -> Option<u64> {
+    let n = h.len()
+    if n == 0 { return .None }
+    let top = h[0]
+    let last = h[n - 1]
+    h.truncate(n - 1)
+    let m = n - 1
+    if m > 0 {
+        h[0] = last
+        let i: u64 = 0
+        while true {
+            let kid = i * 2 + 1
+            if kid >= m { break }
+            let best = if kid + 1 < m && h[kid + 1] < h[kid] { kid + 1 } else { kid }
+            if h[i] <= h[best] { break }
+            h.swap(i, best)
+            i = best
+        }
+    }
+    .Some(top)
+}
+
+/// Distancia de una celda a partir de su mejor vecina horizontal y vertical (Godunov, orden uno).
+@inline
+fn eikonal(a: f32, b: f32) -> f32 {
+    let gap = (a - b).abs()
+    if gap >= 1.0 { a.min(b) + 1.0 } else { (a + b + (2.0 - gap * gap).sqrt()) * 0.5 }
+}
+
+pub fn cell_of(x: f32, y: f32) -> u64 {
+    let cx = umin((x / CELL).to_u64(), CW - 1)
+    let cy = umin((y / CELL).to_u64(), CH - 1)
+    cy * CW + cx
+}
+
+/// Rellena `dist` (en celdas) desde el punto `(ox, oy)` hasta `reach` píxeles de recorrido.
+/// `solid` marca las celdas que cortan el sonido; sus dos primeras capas también reciben distancia
+/// para que la pared se ilumine por la cara que mira al ruido.
+pub fn flood(mut dist: [f32], mut s: Scratch, solid: [u8], ox: f32, oy: f32, reach: f32) -> Bounds {
+    for d in mut dist { d = FAR }
+    s.heap.clear()
+    let limit = reach / CELL
+    let sx = ox / CELL - 0.5
+    let sy = oy / CELL - 0.5
+    let home = cell_of(ox, oy)
+    let hx = home % CW
+    let hy = home / CW
+    let b = Bounds { x0: hx, y0: hy, x1: hx, y1: hy }
+    for cy in umax(hy, 3) - 2..umin(hy + 3, CH - 1) {
+        for cx in umax(hx, 3) - 2..umin(hx + 3, CW - 1) {
+            let c = cy * CW + cx
+            if solid[c] != 0u8 { continue }
+            let dx = cx.to_f32() - sx
+            let dy = cy.to_f32() - sy
+            let d = (dx * dx + dy * dy).sqrt()
+            if d <= 2.6 {
+                dist[c] = d
+                heap_push(mut s.heap, heap_key(d, c))
+            }
+        }
+    }
+    while heap_pop(mut s.heap) is .Some(key) {
+        let c = key & 0xffffffffu64
+        let kd = (key >> 32u64).to_f32() / 1024.0
+        let d = dist[c]
+        if kd > d + 0.01 { continue }
+        if d > limit { break }
+        let x = c % CW
+        let y = c / CW
+        b.x0 = umin(b.x0, x)
+        b.x1 = umax(b.x1, x)
+        b.y0 = umin(b.y0, y)
+        b.y1 = umax(b.y1, y)
+        if x < 2 || y < 2 || x + 2 >= CW || y + 2 >= CH { continue }
+        for k: u64 in 0..4 {
+            let n = match k { 0 => c - 1, 1 => c + 1, 2 => c - CW, _ => c + CW }
+            if solid[n] != 0u8 { continue }
+            let a = dist[n - 1].min(dist[n + 1])
+            let v = dist[n - CW].min(dist[n + CW])
+            let t = eikonal(a, v)
+            if t < dist[n] - 0.002 {
+                dist[n] = t
+                heap_push(mut s.heap, heap_key(t, n))
+            }
+        }
+    }
+    b.x0 = umax(b.x0, 4) - 3
+    b.y0 = umax(b.y0, 4) - 3
+    b.x1 = umin(b.x1 + 3, CW - 2)
+    b.y1 = umin(b.y1 + 3, CH - 2)
+    for _ in 0..2u64 {
+        s.rim.clear()
+        for y in b.y0..=b.y1 {
+            for x in b.x0..=b.x1 {
+                let c = y * CW + x
+                if solid[c] == 0u8 || dist[c] < FAR { continue }
+                let m = dist[c - 1].min(dist[c + 1]).min(dist[c - CW]).min(dist[c + CW])
+                let q = dist[c - CW - 1].min(dist[c - CW + 1]).min(dist[c + CW - 1]).min(dist[c + CW + 1])
+                let v = (m + 1.0).min(q + 1.4)
+                if v < FAR { s.rim.push(Rim { cell: c, value: v }) }
+            }
+        }
+        for r in s.rim { dist[r.cell] = r.value }
+    }
+    b
+}

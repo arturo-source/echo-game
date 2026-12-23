@@ -1,0 +1,356 @@
+/// El pintado, píxel a píxel y sin tarjeta gráfica: un terreno precalculado (`albedo`) que solo se
+/// ve donde la memoria de luz lo permite, y por encima los frentes de onda.
+namespace eco
+
+pub const NIGHT: Rgb = Rgb { r: 0.012, g: 0.016, b: 0.03 }
+
+@inline
+fn pack(r: f32, g: f32, b: f32) -> u32 {
+    let ri = (r * 255.0).clamp(0.0, 255.0).to_u32()
+    let gi = (g * 255.0).clamp(0.0, 255.0).to_u32()
+    let bi = (b * 255.0).clamp(0.0, 255.0).to_u32()
+    0xff000000u32 | bi << 16u32 | gi << 8u32 | ri
+}
+
+@inline
+fn red(c: u32) -> f32 { (c & 255u32).to_f32() / 255.0 }
+@inline
+fn green(c: u32) -> f32 { (c >> 8u32 & 255u32).to_f32() / 255.0 }
+@inline
+fn blue(c: u32) -> f32 { (c >> 16u32 & 255u32).to_f32() / 255.0 }
+
+pub fn blend(mut px: [u32], x: u64, y: u64, ink: Rgb, alpha: f32) {
+    if x >= VIEW_W || y >= VIEW_H || alpha <= 0.0 { return }
+    let i = y * VIEW_W + x
+    let c = px[i]
+    let a = alpha.min(1.0)
+    let k = 1.0 - a
+    px[i] = pack(red(c) * k + ink.r * a, green(c) * k + ink.g * a, blue(c) * k + ink.b * a)
+}
+
+pub fn glow(mut px: [u32], x: u64, y: u64, ink: Rgb, a: f32) {
+    if x >= VIEW_W || y >= VIEW_H || a <= 0.0 { return }
+    let i = y * VIEW_W + x
+    let c = px[i]
+    px[i] = pack(red(c) + ink.r * a, green(c) + ink.g * a, blue(c) + ink.b * a)
+}
+
+@overflow(wrap)
+@inline
+fn hash(x: u64, y: u64) -> u32 {
+    let h = x.to_u32() * 374761393u32 + y.to_u32() * 668265263u32
+    h = (h ^ h >> 13u32) * 1274126177u32
+    h ^ h >> 16u32
+}
+
+@inline
+fn speck(x: u64, y: u64) -> f32 { (hash(x, y) & 1023u32).to_f32() / 1023.0 }
+
+/// Color propio de cada baldosa, como si hubiera luz.
+fn paint_floor(t: Tile, x: u64, y: u64) -> Rgb {
+    let lx = x % 20
+    let ly = y % 20
+    let n = speck(x, y)
+    match t {
+        .Grass => {
+            // Briznas: columnas cortas que se inclinan.
+            let blade = speck(x * 3 + y / 6, y / 6)
+            let tip = (y % 6).to_f32() / 6.0
+            if blade > 0.52 { Rgb { r: 0.1 + 0.16 * tip, g: 0.3 + 0.36 * (1.0 - tip), b: 0.16 } } else { Rgb { r: 0.03, g: 0.1, b: 0.06 } }
+        }
+        .Metal => {
+            let rivet = (lx == 3 || lx == 16) && (ly == 3 || ly == 16)
+            if rivet { return Rgb { r: 0.75, g: 0.82, b: 0.95 } }
+            if lx == 0 || ly == 0 { return Rgb { r: 0.4, g: 0.46, b: 0.56 } }
+            let tread = (lx + ly) % 7 == 0 && lx > 4 && lx < 16 && ly > 4 && ly < 16
+            if tread { Rgb { r: 0.33, g: 0.38, b: 0.47 } } else { Rgb { r: 0.17, g: 0.2, b: 0.26 } }
+        }
+        .Water => {
+            let wave = ((x.to_f32() * 0.22 + (y / 5).to_f32() * 2.1).sin() * 1.6 + 2.5).to_u64()
+            if y % 5 == wave { Rgb { r: 0.16, g: 0.42, b: 0.62 } } else { Rgb { r: 0.03, g: 0.1, b: 0.2 } }
+        }
+        .Abyss => if n > 0.994 { Rgb { r: 0.3, g: 0.22, b: 0.45 } } else { Rgb { r: 0.0, g: 0.0, b: 0.0 } }
+        _ => {
+            let slab = lx == 0 || ly == 0
+            let v = (if slab { 0.075f32 } else { 0.125f32 }) + (if n > 0.93 { 0.1f32 } else { n * 0.03 })
+            Rgb { r: v, g: v * 1.03, b: v * 1.12 }
+        }
+    }
+}
+
+/// Distancia (hasta 9 px) de un píxel a la baldosa contigua más cercana que cumpla `want`.
+fn edge(w: World, x: u64, y: u64, want: Tile -> bool) -> f32 {
+    let tx = x / 20
+    let ty = y / 20
+    let best: f32 = 9.0
+    for ny in umax(ty, 1) - 1..umin(ty + 2, ROWS) {
+        for nx in umax(tx, 1) - 1..umin(tx + 2, COLS) {
+            if !want(w.tiles[ny * COLS + nx]) { continue }
+            let x0 = nx * 20
+            let y0 = ny * 20
+            let dx = if x < x0 { x0 - x } else if x > x0 + 19 { x - x0 - 19 } else { 0u64 }
+            let dy = if y < y0 { y0 - y } else if y > y0 + 19 { y - y0 - 19 } else { 0u64 }
+            best = best.min((dx * dx + dy * dy).to_f32().sqrt())
+        }
+    }
+    best
+}
+
+pub fn bake(w: World, mut albedo: [u32]) {
+    for y in 0..WORLD_H {
+        for x in 0..VIEW_W {
+            let i = y / 20 * COLS + x / 20
+            let t = w.tiles[i]
+            let c = match t {
+                .Wall => {
+                    let e = edge(w, x, y) { t => t != .Wall }
+                    let v = if e <= 2.0 { 1.0f32 } else { (0.62 - e * 0.065).max(0.05) * (0.75 + 0.5 * speck(x / 2, y / 2)) }
+                    Rgb { r: v * 0.86, g: v * 0.93, b: v }
+                }
+                .Crystal => {
+                    let lx = x % 20
+                    let ly = y % 20
+                    if w.door_open(i) {
+                        let frame = (lx < 2 || lx > 17) && (ly < 2 || ly > 17)
+                        if frame { Rgb { r: 0.4, g: 1.0, b: 0.95 } } else { Rgb { r: 0.05, g: 0.14, b: 0.15 } }
+                    } else {
+                        let facet = (lx + ly * 2) % 9 < 2 || (lx * 2 + 40 - ly) % 11 == 0
+                        let rim = lx < 1 || ly < 1 || lx > 18 || ly > 18
+                        if rim || facet { Rgb { r: 0.6, g: 1.0, b: 0.98 } } else { Rgb { r: 0.14, g: 0.42, b: 0.46 } }
+                    }
+                }
+                .Abyss => {
+                    let e = edge(w, x, y) { t => t != .Abyss && t != .Wall }
+                    let ragged = 1.5 + speck(x / 3, y / 3) * 3.0
+                    if e <= ragged { Rgb { r: 0.5, g: 0.28, b: 0.62 } } else { paint_floor(t, x, y) }
+                }
+                _ => paint_floor(t, x, y)
+            }
+            albedo[y * VIEW_W + x] = pack(c.r, c.g, c.b)
+        }
+    }
+}
+
+/// Terreno por luz. Se interpola entre centros de celda y se salta lo que está a oscuras.
+fn paint_light(mut px: [u32], light: [f32], albedo: [u32]) {
+    for cy in 0..CH - 1 {
+        for cx in 0..CW - 1 {
+            let a = (cy * CW + cx) * 3
+            let b = a + 3
+            let c = a + CW * 3
+            let d = c + 3
+            let top = light[a + 1].max(light[b + 1]).max(light[c + 1]).max(light[d + 1])
+            let warm = light[a].max(light[b]).max(light[c]).max(light[d])
+            if top < 0.012 && warm < 0.012 { continue }
+            for j in 0..4u64 {
+                let v = (j.to_f32() + 0.5) * 0.25
+                let row = (cy * 4 + 2 + j) * VIEW_W + cx * 4 + 2
+                let lr = light[a] + (light[c] - light[a]) * v
+                let lg = light[a + 1] + (light[c + 1] - light[a + 1]) * v
+                let lb = light[a + 2] + (light[c + 2] - light[a + 2]) * v
+                let rr = light[b] + (light[d] - light[b]) * v
+                let rg = light[b + 1] + (light[d + 1] - light[b + 1]) * v
+                let rb = light[b + 2] + (light[d + 2] - light[b + 2]) * v
+                for i in 0..4u64 {
+                    let u = (i.to_f32() + 0.5) * 0.25
+                    let m = albedo[row + i]
+                    px[row + i] = pack(
+                        red(m) * (lr + (rr - lr) * u) + NIGHT.r,
+                        green(m) * (lg + (rg - lg) * u) + NIGHT.g,
+                        blue(m) * (lb + (rb - lb) * u) + NIGHT.b,
+                    )
+                }
+            }
+        }
+    }
+}
+
+const CREST: f32 = 3.4
+
+/// El frente de la onda: un filo brillante con cola, medido en el mismo campo de distancias.
+fn paint_wave(mut px: [u32], wave: Wave) {
+    let r = wave.r / CELL
+    let far = wave.reach / CELL
+    let tint = wave.source.color()
+    let fade = wave.strength * (1.0 - r / far).max(0.0).sqrt() * 0.85
+    if fade <= 0.01 { return }
+    for cy in wave.bounds.y0..wave.bounds.y1 {
+        for cx in wave.bounds.x0..wave.bounds.x1 {
+            let a = cy * CW + cx
+            let da = wave.dist[a]
+            let db = wave.dist[a + 1]
+            let dc = wave.dist[a + CW]
+            let dd = wave.dist[a + CW + 1]
+            let lo = da.min(db).min(dc).min(dd)
+            let hi = da.max(db).max(dc).max(dd)
+            if lo > r || hi < r - CREST || hi - lo > 4.0 { continue }
+            for j in 0..4u64 {
+                let v = (j.to_f32() + 0.5) * 0.25
+                let l = da + (dc - da) * v
+                let q = db + (dd - db) * v
+                for i in 0..4u64 {
+                    let d = r - (l + (q - l) * ((i.to_f32() + 0.5) * 0.25))
+                    if d < 0.0 || d > CREST { continue }
+                    let k = 1.0 - d / CREST
+                    glow(mut px, cx * 4 + 2 + i, cy * 4 + 2 + j, tint, fade * k * k)
+                }
+            }
+        }
+    }
+}
+
+/// Disco suave.
+pub fn disc(mut px: [u32], x: f32, y: f32, radius: f32, ink: Rgb, alpha: f32) {
+    let x0 = (x - radius - 1.0).max(0.0).to_u64()
+    let y0 = (y - radius - 1.0).max(0.0).to_u64()
+    let n = (radius * 2.0 + 3.0).to_u64()
+    for j in y0..y0 + n {
+        for i in x0..x0 + n {
+            let d = gap(i.to_f32() + 0.5, j.to_f32() + 0.5, x, y)
+            blend(mut px, i, j, ink, alpha * (radius + 0.5 - d).clamp(0.0, 1.0))
+        }
+    }
+}
+
+pub fn hoop(mut px: [u32], x: f32, y: f32, radius: f32, ink: Rgb, alpha: f32) {
+    let x0 = (x - radius - 2.0).max(0.0).to_u64()
+    let y0 = (y - radius - 2.0).max(0.0).to_u64()
+    let n = (radius * 2.0 + 5.0).to_u64()
+    for j in y0..y0 + n {
+        for i in x0..x0 + n {
+            let d = (gap(i.to_f32() + 0.5, j.to_f32() + 0.5, x, y) - radius).abs()
+            glow(mut px, i, j, ink, alpha * (1.2 - d).clamp(0.0, 1.0))
+        }
+    }
+}
+
+/// Cuánta luz cae en un punto.
+fn World.lit(w: World, x: f32, y: f32) -> f32 {
+    let c = cell_of(x, y) * 3
+    w.light[c].max(w.light[c + 1]).max(w.light[c + 2]).min(1.0)
+}
+
+fn paint_foe(mut px: [u32], w: World, f: Foe, k: u64) {
+    let sight = if w.status == .Caught { 1.0f32 } else { (w.lit(f.x, f.y) * 1.25).min(1.0) }
+    if sight < 0.02 { return }
+    let t = w.time + w.over
+    let awake = f.mood is .Startled | .Hunting
+    let size: f32 = match f.kind { .Sleeper => 9.0, .Mimic => 6.0, .Listener => 7.6 }
+    let spikes: f32 = match f.kind { .Sleeper => 5.0, .Mimic => 3.0, .Listener => 7.0 }
+    let bristle: f32 = match f.mood { .Startled => 4.6, .Hunting => 3.6, .Searching => 2.6, _ => if f.kind == .Mimic { 1.2 } else { 1.5 } }
+    let spin = t * (if awake { 7.0f32 } else { 0.9f32 }) + k.to_f32() * 1.7
+    let ink: Rgb = match f.kind {
+        .Mimic => Rgb { r: 0.72, g: 0.45, b: 1.0 }
+        .Sleeper => if f.mood == .Calm { Rgb { r: 0.62, g: 0.34, b: 0.3 } } else { Rgb { r: 1.0, g: 0.3, b: 0.12 } }
+        .Listener => if awake { Rgb { r: 1.0, g: 0.22, b: 0.16 } } else { Rgb { r: 0.86, g: 0.26, b: 0.24 } }
+    }
+    let swell = size + (t * 2.0 + k.to_f32()).sin() * 0.6
+    let x0 = (f.x - 15.0).max(0.0).to_u64()
+    let y0 = (f.y - 15.0).max(0.0).to_u64()
+    for j in y0..y0 + 31 {
+        for i in x0..x0 + 31 {
+            let dx = i.to_f32() + 0.5 - f.x
+            let dy = j.to_f32() + 0.5 - f.y
+            let d = (dx * dx + dy * dy).sqrt()
+            if d > 15.0 { continue }
+            let a = std.f32.atan2(dy, dx)
+            let rim = swell + (a * spikes + spin).sin() * bristle
+            if d > rim { continue }
+            // Cuerpo negro con el filo encendido; en medio, un oído abierto.
+            let shell = (1.0 - (rim - d) * 0.3).clamp(0.0, 1.0)
+            let ear = (1.0 - (d - 2.2).abs()).clamp(0.0, 1.0) * (if f.kind == .Sleeper && f.mood == .Calm { 0.3f32 } else { 0.8f32 })
+            let v = shell.max(ear)
+            blend(mut px, i, j, Rgb { r: ink.r * v + 0.03, g: ink.g * v, b: ink.b * v + 0.02 }, sight)
+        }
+    }
+}
+
+pub fn paint_world(mut px: [u32], w: World, albedo: [u32]) {
+    let night = pack(NIGHT.r, NIGHT.g, NIGHT.b)
+    for p in mut px { p = night }
+    paint_light(mut px, w.light, albedo)
+    for wave in w.waves { paint_wave(mut px, wave) }
+    if w.ghost { return }
+    let t = w.time + w.over
+
+    let pulse = 0.5 + 0.5 * (t * 2.8).sin()
+    let door = w.lit(w.exit.x, w.exit.y)
+    disc(mut px, w.exit.x, w.exit.y, 6.5, Rgb { r: 0.2, g: 1.0, b: 0.55 }, door * (0.35 + 0.3 * pulse))
+    hoop(mut px, w.exit.x, w.exit.y, 8.0, Rgb { r: 0.4, g: 1.0, b: 0.7 }, door)
+
+    if w.voice is .Some(v) {
+        let l = w.lit(v.x, v.y)
+        for k in 0..3u64 {
+            let a = t * 1.7 + k.to_f32() * 2.094
+            disc(mut px, v.x + a.cos() * 4.5, v.y + a.sin() * 4.5, 1.6, Rgb { r: 1.0, g: 0.75, b: 0.92 }, l)
+        }
+        disc(mut px, v.x, v.y, 1.8, Rgb { r: 1.0, g: 1.0, b: 1.0 }, l)
+    }
+    for r in w.rocks {
+        let l = (w.lit(r.x, r.y) * 1.3).min(1.0)
+        disc(mut px, r.x, r.y, 3.2, Rgb { r: 0.85, g: 0.62, b: 0.34 }, l)
+        disc(mut px, r.x - 1.0, r.y - 1.0, 1.0, Rgb { r: 1.0, g: 0.95, b: 0.8 }, l)
+    }
+    for b in w.bells {
+        let l = w.lit(b.x, b.y)
+        let sway = (t * 22.0).sin() * b.ring * 1.3
+        for j in 0..13u64 {
+            let h = j.to_f32()
+            let half = if j == 0 { 1.5f32 } else if j > 10 { 8.0f32 } else { 3.2 + h * h * 0.035 }
+            for i in 0..17u64 {
+                let dx = i.to_f32() - 8.0
+                if dx.abs() > half { continue }
+                let shade = 1.0 - (dx + 2.5).abs() / 14.0
+                let at = b.x + dx + sway * h / 12.0
+                blend(mut px, at.max(0.0).to_u64(), (b.y - 7.0 + h).max(0.0).to_u64(), Rgb { r: shade, g: 0.8 * shade, b: 0.36 * shade }, l)
+            }
+        }
+    }
+    for k in 0..w.foes.len() { paint_foe(mut px, w, w.foes[k], k) }
+
+    for s in w.flying {
+        for k in 0..5u64 {
+            let back = k.to_f32() * 0.022
+            disc(mut px, s.x - s.vx * back, s.y - s.vy * back, 2.6 - k.to_f32() * 0.4, Rgb { r: 1.0, g: 0.74, b: 0.4 }, 0.75 - k.to_f32() * 0.15)
+        }
+    }
+    if w.aiming {
+        let len = (w.aim_x * w.aim_x + w.aim_y * w.aim_y).sqrt()
+        let n = (len / 9.0).to_u64()
+        for k in 1..umax(n, 1) {
+            let q = k.to_f32() / n.to_f32()
+            disc(mut px, w.x + w.aim_x * q, w.y + w.aim_y * q, 0.8, Rgb { r: 1.0, g: 0.74, b: 0.4 }, 0.55)
+        }
+        hoop(mut px, w.x + w.aim_x, w.y + w.aim_y, 4.0, Rgb { r: 1.0, g: 0.74, b: 0.4 }, 0.9)
+    }
+    paint_player(mut px, w, t)
+}
+
+fn paint_player(mut px: [u32], w: World, t: f32) {
+    let shrink = match w.status { .Fallen => (1.0 - w.over * 1.6).max(0.0), .Caught => 0.0, .Won => (1.0 - w.over).max(0.0), _ => 1.0 }
+    if shrink <= 0.0 { return }
+    // Un resto de brillo propio: lo justo para no perderse a uno mismo.
+    let halo = 17.0 + (t * 1.9).sin() * 1.5
+    let x0 = (w.x - halo).max(0.0).to_u64()
+    let y0 = (w.y - halo).max(0.0).to_u64()
+    for j in y0..y0 + 38 {
+        for i in x0..x0 + 38 {
+            let d = gap(i.to_f32() + 0.5, j.to_f32() + 0.5, w.x, w.y)
+            glow(mut px, i, j, Rgb { r: 0.3, g: 0.5, b: 0.6 }, 0.2 * (1.0 - d / halo).max(0.0) * shrink)
+        }
+    }
+    let ink = if w.wet > 0.0 { Rgb { r: 0.55, g: 0.8, b: 1.0 } } else { Rgb { r: 0.93, g: 0.98, b: 1.0 } }
+    disc(mut px, w.x, w.y, 4.6 * shrink, ink, 1.0)
+    disc(mut px, w.x + w.face_x * 1.8, w.y + w.face_y * 1.8, 1.7 * shrink, Rgb { r: 0.05, g: 0.08, b: 0.14 }, 1.0)
+    if w.charge > 0.0 {
+        let reach = WHISTLE_MIN + (WHISTLE_MAX - WHISTLE_MIN) * w.charge
+        hoop(mut px, w.x, w.y, 7.0 + w.charge * 5.0, Rgb { r: 0.72, g: 0.92, b: 1.0 }, 0.8)
+        // Hasta dónde llegaría en campo abierto.
+        let n = (reach * 0.16).to_u64()
+        for k in 0..n {
+            let a = TAU * k.to_f32() / n.to_f32() + t * 0.4
+            let at = Spot { x: w.x + a.cos() * reach, y: w.y + a.sin() * reach }
+            if at.x > 1.0 && at.y > 1.0 && at.y < 338.0 { glow(mut px, at.x.to_u64(), at.y.to_u64(), Rgb { r: 0.72, g: 0.92, b: 1.0 }, 0.4) }
+        }
+    }
+}
