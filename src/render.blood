@@ -229,13 +229,8 @@ pub fn hoop(mut px: [u32], x: f32, y: f32, radius: f32, ink: Rgb, alpha: f32) {
     }
 }
 
-/// Luz en las caras de una puerta: por dentro, cerrada, no entra.
-pub fn World.lit_door(w: World, at: Spot) -> f32 {
-    w.lit(at.x - 13.0, at.y).max(w.lit(at.x + 13.0, at.y)).max(w.lit(at.x, at.y - 13.0)).max(w.lit(at.x, at.y + 13.0))
-}
-
 /// Cuánta luz cae en un punto.
-pub fn World.lit(w: World, x: f32, y: f32) -> f32 {
+fn World.lit(w: World, x: f32, y: f32) -> f32 {
     let c = cell_of(x, y) * 3
     w.light[c].max(w.light[c + 1]).max(w.light[c + 2]).min(1.0)
 }
@@ -375,14 +370,10 @@ fn paint_player(mut px: [u32], w: World, t: f32) {
             glow(mut px, i, j, Rgb { r: 0.3, g: 0.5, b: 0.6 }, 0.2 * (1.0 - d / halo).max(0.0) * shrink)
         }
     }
-    if shrink > 0.5 {
-        paint_walker(mut px, w.x, w.y - 1.0, 1, w.face_x < 0.0, if w.moving { .Some(w.stride) } else { .None }, shrink)
-    } else {
-        disc(mut px, w.x, w.y, 6.0 * shrink, Rgb { r: 0.42, g: 0.66, b: 0.95 }, 1.0)
-    }
+    paint_eye(mut px, w.x, w.y, shrink, Spot { x: w.face_x, y: w.face_y }, 1.0)
     if w.charge > 0.0 {
         let reach = WHISTLE_MIN + (WHISTLE_MAX - WHISTLE_MIN) * w.charge
-        hoop(mut px, w.x, w.y, 10.0 + w.charge * 5.0, Rgb { r: 0.72, g: 0.92, b: 1.0 }, 0.8)
+        hoop(mut px, w.x, w.y, 7.0 + w.charge * 5.0, Rgb { r: 0.72, g: 0.92, b: 1.0 }, 0.8)
         // Hasta dónde llegaría en campo abierto.
         let n = (reach * 0.16).to_u64()
         for k in 0..n {

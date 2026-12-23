@@ -66,7 +66,7 @@ uses the system SDL2 (`libsdl2-2.0-0`) and has only been tested on Linux x86-64.
 |---|---|
 | `src/tuning.blood` | The rules as numbers: speeds and reaches |
 | `src/levels.blood` | The maps, drawn in characters, and their legend |
-| `src/things.blood` | What each thing is called and does, for the cards and labels |
+| `src/things.blood` | What each thing is called and does, for the cards |
 | `src/lang.blood` | Languages; every text carries both versions together |
 | `src/field.blood` | Sound propagation (eikonal equation by fast marching) |
 | `src/world.blood` | The simulation: player, stones, waves and monsters |

@@ -147,7 +147,6 @@ pub struct World {
     pub noises: u32 = 0
     /// Cuánto se ha andado y silbado, para que los consejos sepan qué falta por aprender.
     pub walked: f32 = 0.0
-    pub moving: bool = false
     pub whistles: u32 = 0
     /// Segundos que quedan de avisar de que la salida está cerrada.
     pub knock: f32 = 0.0
@@ -384,7 +383,6 @@ fn World.can_stand(w: World, x: f32, y: f32) -> bool {
 
 fn World.walk(mut w: World, input: Input) {
     let len = (input.dx * input.dx + input.dy * input.dy).sqrt()
-    w.moving = len > 0.01
     if len > 0.01 {
         let nx = input.dx / len
         let ny = input.dy / len

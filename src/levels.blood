@@ -15,11 +15,12 @@ namespace echo
 pub struct Level {
     pub name: Text
     pub hint: Text
+    /// La frase que cierra la ficha.
     pub hint2: Text
     pub voice: Text
     pub stones: u32
-    /// Lo que se presenta en la ficha del principio, y lleva su nombre escrito en el mapa.
-    pub things: [Thing; 3]
+    /// Lo que se presenta en la ficha del principio.
+    pub things: [Thing; 4]
     pub map: [str; 17]
 }
 
@@ -31,7 +32,7 @@ const BLANK: Text = Text { en: "", es: "" }
 pub fn title_map(l: Lang) -> Level { match l { .English => TITLE_EN, .Spanish => TITLE_ES } }
 
 const TITLE_EN: Level = Level {
-    name: BLANK, hint: BLANK, hint2: BLANK, voice: BLANK, stones: 0, things: [.Nothing, .Nothing, .Nothing]
+    name: BLANK, hint: BLANK, hint2: BLANK, voice: BLANK, stones: 0, things: [.Nothing, .Nothing, .Nothing, .Nothing]
     map: [
         "################################",
         "#..............................#",
@@ -54,7 +55,7 @@ const TITLE_EN: Level = Level {
 }
 
 const TITLE_ES: Level = Level {
-    name: BLANK, hint: BLANK, hint2: BLANK, voice: BLANK, stones: 0, things: [.Nothing, .Nothing, .Nothing]
+    name: BLANK, hint: BLANK, hint2: BLANK, voice: BLANK, stones: 0, things: [.Nothing, .Nothing, .Nothing, .Nothing]
     map: [
         "################################",
         "#..............................#",
@@ -95,7 +96,7 @@ pub const LEVELS: [Level; 10] = [
             es: "«La luz no se apagó. Se la comieron.»"
         }
         stones: 0
-        things: [.You, .Voice, .Crystal]
+        things: [.You, .Voice, .Exit, .Crystal]
         map: [
             "################################",
             "################################",
@@ -134,7 +135,7 @@ pub const LEVELS: [Level; 10] = [
             es: "«Conté hasta tres esperando oír el fondo. Sigo contando.»"
         }
         stones: 4
-        things: [.Stone, .Bell, .Abyss]
+        things: [.Stone, .Bell, .Abyss, .Nothing]
         map: [
             "################################",
             "#@....%%%%.........#############",
@@ -173,7 +174,7 @@ pub const LEVELS: [Level; 10] = [
             es: "«Respiran a la vez que tú para que no los notes.»"
         }
         stones: 0
-        things: [.Listener, .Nothing, .Nothing]
+        things: [.Listener, .Nothing, .Nothing, .Nothing]
         map: [
             "################################",
             "#......#########################",
@@ -212,7 +213,7 @@ pub const LEVELS: [Level; 10] = [
             es: "«Aquí enterramos las campanillas. Por eso crece.»"
         }
         stones: 0
-        things: [.Grass, .Nothing, .Nothing]
+        things: [.Grass, .Nothing, .Nothing, .Nothing]
         map: [
             "################################",
             "################################",
@@ -251,7 +252,7 @@ pub const LEVELS: [Level; 10] = [
             es: "«Construimos con hierro para oírlos llegar. Ellos nos oyeron antes.»"
         }
         stones: 2
-        things: [.Metal, .Nothing, .Nothing]
+        things: [.Metal, .Nothing, .Nothing, .Nothing]
         map: [
             "################################",
             "##########===###################",
@@ -290,7 +291,7 @@ pub const LEVELS: [Level; 10] = [
             es: "«Ando siempre el mismo camino. Así sé que no he llegado.»"
         }
         stones: 0
-        things: [.Patrol, .Nothing, .Nothing]
+        things: [.Patrol, .Nothing, .Nothing, .Nothing]
         map: [
             "################################",
             "################################",
@@ -329,7 +330,7 @@ pub const LEVELS: [Level; 10] = [
             es: "«La tocábamos para volver a casa. Ahora la tocan para cenar.»"
         }
         stones: 2
-        things: [.Bell, .Nothing, .Nothing]
+        things: [.Bell, .Nothing, .Nothing, .Nothing]
         map: [
             "################################",
             "#@...%%%%%%.....################",
@@ -368,7 +369,7 @@ pub const LEVELS: [Level; 10] = [
             es: "«Le enseñé mi nombre. Ahora me llama por las noches.»"
         }
         stones: 0
-        things: [.Mimic, .Nothing, .Nothing]
+        things: [.Mimic, .Nothing, .Nothing, .Nothing]
         map: [
             "################################",
             "#######...M...##################",
@@ -407,7 +408,7 @@ pub const LEVELS: [Level; 10] = [
             es: "«Duerme donde cae. Elegid bien dónde lo despertáis.»"
         }
         stones: 2
-        things: [.Sleeper, .Crystal, .Nothing]
+        things: [.Sleeper, .Crystal, .Nothing, .Nothing]
         map: [
             "################################",
             "#@....####.....................#",
@@ -446,7 +447,7 @@ pub const LEVELS: [Level; 10] = [
             es: "«Si alguien oye esto: contesta. Lo que sea. Contesta.»"
         }
         stones: 3
-        things: [.Voice, .Exit, .Nothing]
+        things: [.Voice, .Exit, .Nothing, .Nothing]
         map: [
             "################################",
             "#@..####......=======......#####",

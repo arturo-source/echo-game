@@ -4,10 +4,7 @@ namespace echo
 fn ink_of(ch: u8) -> Option<Rgb> {
     match ch {
         'w' => .Some(Rgb { r: 0.95, g: 0.98, b: 1.0 })
-        's' => .Some(Rgb { r: 0.98, g: 0.84, b: 0.7 })
         'k' => .Some(Rgb { r: 0.05, g: 0.06, b: 0.12 })
-        'b' => .Some(Rgb { r: 0.42, g: 0.66, b: 0.95 })
-        'n' => .Some(Rgb { r: 0.24, g: 0.38, b: 0.66 })
         'r' => .Some(Rgb { r: 1.0, g: 0.46, b: 0.36 })
         'p' => .Some(Rgb { r: 1.0, g: 0.7, b: 0.88 })
         'v' => .Some(Rgb { r: 0.72, g: 0.45, b: 1.0 })
@@ -20,25 +17,6 @@ fn ink_of(ch: u8) -> Option<Rgb> {
         _ => .None
     }
 }
-
-/// Alguien con capucha y bufanda, mirando a la derecha.
-const WALKER: [str; 12] = [
-    "...bbbb....",
-    "..bbbbbbb..",
-    "..bbsssss..",
-    "..bbskssk..",
-    "..bbsssss..",
-    "...bbsss...",
-    "..rrrrrr...",
-    ".rrbbbbb...",
-    ".r.bbbbbn..",
-    "...bbbbbn..",
-    "...bbbbb...",
-    "...nnnnn...",
-]
-const LEGS_STILL: [str; 3] = ["...nn.nn...", "...nn.nn...", "...ww.ww..."]
-const LEGS_WIDE: [str; 3] = ["..nn..nn...", ".nn....nn..", ".ww....ww.."]
-const LEGS_SHUT: [str; 3] = ["....nnn....", "....nnn....", "....www...."]
 
 pub const BUBBLE: [str; 12] = [
     "..ppppppppp..",
@@ -134,12 +112,10 @@ pub fn sprite(mut px: [u32], rows: [str], x: f32, y: f32, scale: u64, flip: bool
     }
 }
 
-/// La persona. `stride` es lo andado desde el último paso; sin él, está quieta.
-pub fn paint_walker(mut px: [u32], x: f32, y: f32, scale: u64, flip: bool, stride: Option<f32>, alpha: f32) {
-    let size = scale.to_f32()
-    sprite(mut px, WALKER, x, y - 2.5 * size, scale, flip, alpha)
-    let legs = match stride { .None => LEGS_STILL, .Some(d) => if d < STEP_EVERY * 0.5 { LEGS_WIDE } else { LEGS_SHUT } }
-    sprite(mut px, legs, x, y + 5.0 * size, scale, flip, alpha)
+/// Quien juega: un ojo que mira hacia donde anda.
+pub fn paint_eye(mut px: [u32], x: f32, y: f32, scale: f32, look: Spot, alpha: f32) {
+    disc(mut px, x, y, 4.6 * scale, Rgb { r: 0.93, g: 0.98, b: 1.0 }, alpha)
+    disc(mut px, x + look.x * 1.8 * scale, y + look.y * 1.8 * scale, 1.7 * scale, Rgb { r: 0.05, g: 0.08, b: 0.14 }, alpha)
 }
 
 pub fn paint_parrot(mut px: [u32], x: f32, y: f32, scale: u64, alpha: f32) {

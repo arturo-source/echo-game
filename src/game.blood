@@ -68,6 +68,9 @@ pub struct Game {
     /// Lo mismo con silbar: la pulsación que cierra la ficha no debe silbar.
     breath: bool
     pub pad: bool
+    /// El último consejo y los segundos que lleva a la vista.
+    tip: str
+    tip_age: f32
 }
 
 /// `save` empaqueta el progreso: niveles abiertos en los 8 bits bajos, voces en los diez
@@ -78,7 +81,7 @@ pub fn Game.new(save: u32) -> Game {
     let g = Game {
         screen: .Title, level: 0, unlocked: umax(umin(unlocked, LEVEL_COUNT), 1), voices: save >> 8u32 & 1023u32, deaths: 0
         lang, world: World.load(title_map(lang)), synth: Synth.new(), albedo: Vec.filled(VIEW_W * VIEW_H, 0u32), painted: 0
-        held: 0, t: 0.0, beat: 0.4, turn: 0, armed: false, breath: false, pad: false
+        held: 0, t: 0.0, beat: 0.4, turn: 0, armed: false, breath: false, pad: false, tip: "", tip_age: 0.0
     }
     g.to_title()
     g
@@ -115,6 +118,7 @@ pub fn Game.enter(mut g: Game, level: u64) {
     g.t = 0.0
     g.armed = false
     g.breath = false
+    g.tip_age = 0.0
 }
 
 /// Entra en un nivel por primera vez: antes de jugar, la ficha con lo nuevo.
@@ -159,6 +163,7 @@ pub fn Game.step(mut g: Game, keys: u32, hand: Hand) {
                 g.t = 0.0
                 g.armed = false
                 g.breath = false
+                g.tip_age = 0.0
             }
         }
         .Play => g.step_play(bits, fresh, hand, push)
@@ -254,6 +259,12 @@ fn Game.step_play(mut g: Game, bits: u32, fresh: u32, hand: Hand, push: f32) {
         dx, dy, sneak: bits & SNEAK != 0 || (stick && push < STICK_WALK), whistle: bits & WHISTLE != 0 && g.breath
         lob: bits & LOB != 0, aim: bits & MOUSE != 0 && g.armed, mx: hand.mx, my: hand.my, tilt_x: hand.rx, tilt_y: hand.ry
     })
+    let tip = g.coach()
+    g.tip_age += DT
+    if tip.en != g.tip {
+        g.tip = tip.en.clone()
+        g.tip_age = 0.0
+    }
     g.synth.dread = g.synth.dread * 0.97 + g.fear() * 0.03
     match g.world.status {
         .Caught | .Fallen => g.deaths += 1
@@ -335,7 +346,6 @@ const COACH_OPEN: Text = Text { en: "You have the voice. The exit is open: look 
 const COACH_SHUT: Text = Text { en: "Shut. First find the lost voice, the pink speech bubble.", es: "Cerrada. Antes encuentra la voz perdida: el bocadillo rosa." }
 const COACH_STUCK: Text = Text { en: "You are out of stones. <restart> to restart.", es: "Te has quedado sin piedras. <restart> para reiniciar." }
 pub const COACHING: [Text; 7] = [COACH_WALK, COACH_WHISTLE, COACH_CRYSTAL, COACH_THROW, COACH_OPEN, COACH_SHUT, COACH_STUCK]
-const GATE_NAME: Text = Text { en: "Gate", es: "Reja" }
 
 /// Sin piedras y con una reja cerrada ya no se puede acabar.
 fn Game.stuck(g: Game) -> bool { g.world.gated() && g.world.out_of_stones() }
@@ -363,44 +373,6 @@ pub fn Game.coach(g: Game) -> Text {
     LEVELS[g.level].hint
 }
 
-/// Escribe el nombre de lo que este nivel presenta, encima de cada cosa y solo si está a la vista.
-fn Game.paint_names(g: Game, mut px: [u32]) {
-    let w = g.world
-    if w.status != .Playing { return }
-    let first = g.level < 2
-    if w.voice is .Some(v) && (first || g.shows(.Voice)) { g.tag(mut px, Thing.Voice.entry().name, v, PINK, w.lit(v.x, v.y)) }
-    if first || g.shows(.Exit) { g.tag(mut px, Thing.Exit.entry().name, w.exit, if w.exit_open() { GREEN } else { DIM }, w.lit(w.exit.x, w.exit.y)) }
-    if g.shows(.Bell) { for b in w.bells { g.tag(mut px, Thing.Bell.entry().name, Spot { x: b.x, y: b.y }, AMBER, w.lit(b.x, b.y)) } }
-    if g.shows(.Stone) { for r in w.rocks { if !w.bells.any({ b => gap(b.x, b.y, r.x, r.y) < 40.0 }) { g.tag(mut px, Thing.Stone.entry().name, r, AMBER, w.lit(r.x, r.y)) } } }
-    for d in w.doors {
-        if d.open > 0.0 { continue }
-        let at = center(d.tile)
-        if w.tiles[d.tile] == .Gate {
-            g.tag(mut px, GATE_NAME, at, AMBER, w.lit_door(at))
-        } else if g.shows(.Crystal) {
-            g.tag(mut px, Thing.Crystal.entry().name, at, PAPER, w.lit_door(at))
-        }
-    }
-    for f in w.foes {
-        let t: Thing = match f.kind { .Mimic => .Mimic, .Sleeper => .Sleeper, .Listener => if f.patrols { .Patrol } else { .Listener } }
-        if g.shows(t) { g.tag(mut px, t.entry().name, Spot { x: f.x, y: f.y }, ROSE, w.lit(f.x, f.y)) }
-    }
-}
-
-fn Game.shows(g: Game, t: Thing) -> bool {
-    for x in LEVELS[g.level].things { if x == t { return true } }
-    false
-}
-
-fn Game.tag(g: Game, mut px: [u32], name: Text, at: Spot, ink: Rgb, light: f32) {
-    let s = name.pick(g.lang)
-    let half = text_width(s, 1).to_f32() * 0.5
-    let x = (at.x - half).clamp(2.0, 638.0 - half * 2.0).to_u64()
-    // Por encima, o por debajo si no cabe.
-    let y = if at.y > 34.0 { at.y - 24.0 } else { at.y + 14.0 }
-    draw_text(mut px, s, x, y.to_u64(), 1, ink, (light * 1.6).min(1.0) * 0.95)
-}
-
 const GOAL: Text = Text { en: "Find the lost voice, and the exit will open.", es: "Encuentra la voz perdida y se abrirá la salida." }
 
 /// La ficha del principio: el juego espera hasta que se lee.
@@ -412,7 +384,9 @@ fn Game.paint_card(g: Game, mut px: [u32]) {
     draw_centered(mut px, level.name.pick(g.lang), 50, 3, PAPER, 1.0)
     let rows: u64 = 0
     for t in level.things { if t != .Nothing { rows += 1 } }
-    let y = 176 - rows * 28
+    // Con cuatro cosas hay que apretarlas un poco.
+    let pitch: u64 = if rows > 3 { 46 } else { 56 }
+    let y = 176 - rows * pitch / 2
     for t in level.things {
         if t == .Nothing { continue }
         g.paint_thing(mut px, t, 90, y + 26)
@@ -420,11 +394,12 @@ fn Game.paint_card(g: Game, mut px: [u32]) {
         draw_text(mut px, e.name.pick(g.lang), 140, y + 4, 2, AMBER, 1.0)
         draw_text(mut px, with_keys(e.what, g.lang, g.pad), 140, y + 25, 1, PAPER, 1.0)
         draw_text(mut px, with_keys(e.how, g.lang, g.pad), 140, y + 37, 1, PAPER, 0.8)
-        y += 58
+        y += pitch
     }
-    draw_centered(mut px, GOAL.pick(g.lang), 288, 1, PINK, 1.0)
+    draw_centered(mut px, level.hint2.pick(g.lang), 280, 1, DIM, 1.0)
+    draw_centered(mut px, GOAL.pick(g.lang), 298, 1, PINK, 1.0)
     let blink = 0.8 + 0.2 * (g.t * 3.0).sin()
-    draw_centered(mut px, if g.pad { g.say("A to play · START to see this again", "A para jugar · START para volver a ver esto") } else { g.say("ENTER to play · H to see this again", "ENTER para jugar · H para volver a ver esto") }, 312, 1, GREEN, blink)
+    draw_centered(mut px, if g.pad { g.say("A to play · START to see this again", "A para jugar · START para volver a ver esto") } else { g.say("ENTER to play · H to see this again", "ENTER para jugar · H para volver a ver esto") }, 322, 1, GREEN, blink)
 }
 
 fn Game.paint_thing(g: Game, mut px: [u32], t: Thing, x: u64, y: u64) {
@@ -432,7 +407,7 @@ fn Game.paint_thing(g: Game, mut px: [u32], t: Thing, x: u64, y: u64) {
     let cy = y.to_f32()
     match t {
         .Nothing => ()
-        .You => paint_walker(mut px, cx, cy, 3, false, .Some((g.t * 40.0) % STEP_EVERY), 1.0)
+        .You => paint_eye(mut px, cx, cy, 3.4, Spot { x: (g.t * 0.9).cos(), y: (g.t * 0.9).sin() * 0.6 }, 1.0)
         .Voice => sprite(mut px, BUBBLE, cx, cy + (g.t * 2.6).sin() * 2.0, 3, false, 1.0)
         .Exit => {
             paint_door(mut px, cx - 20.0, cy, 2, false, 1.0)
@@ -458,11 +433,10 @@ fn Game.paint_thing(g: Game, mut px: [u32], t: Thing, x: u64, y: u64) {
 
 fn Game.paint_hud(g: Game, mut px: [u32]) {
     let w = g.world
-    g.paint_names(mut px)
-    let hint = ease(g.t, 0.1, 0.6)
+    // El consejo se apaga solo; vuelve cuando cambia o con cada intento.
     let urgent = w.knock > 0.0 || g.stuck()
-    draw_text(mut px, with_keys(g.coach(), g.lang, g.pad), 6, 341, 1, if urgent { AMBER } else if w.exit_open() { GREEN } else { PAPER }, hint * 0.95)
-    draw_text(mut px, LEVELS[g.level].hint2.pick(g.lang), 6, 351, 1, DIM, hint * (1.0 - 0.45 * ease(g.t, 14.0, 18.0)))
+    let fade = if urgent { 1.0f32 } else { ease(g.tip_age, 0.1, 0.6) * (1.0 - ease(g.tip_age, 9.0, 11.0)) }
+    draw_text(mut px, with_keys(g.coach(), g.lang, g.pad), 6, 346, 1, if urgent { AMBER } else if w.exit_open() { GREEN } else { PAPER }, fade * 0.95)
     // Piedras.
     for i in 0..umin(w.stones.to_u64(), 8) {
         disc(mut px, 631.0 - i.to_f32() * 9.0, 345.0, 3.0, AMBER, 0.95)
