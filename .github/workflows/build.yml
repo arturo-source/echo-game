@@ -21,7 +21,9 @@ jobs:
       - name: Install Clang, lld and SDL2
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang lld libsdl2-dev
+          sudo apt-get install -y --no-install-recommends clang-19 lld-19 libsdl2-dev
+          # Clang 18, the default here, rejects the code Blood 0.0.19 emits for WebAssembly.
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
 
       # Installs the version pinned in workspace.blood.
       - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.19

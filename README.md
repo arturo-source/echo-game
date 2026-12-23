@@ -51,7 +51,8 @@ blood lint
 ./build-native.sh # writes dist/eco
 ```
 
-You need [Blood](https://github.com/anomalyco/blood) (the version is pinned in `workspace.blood`) and Clang 16+ with `wasm-ld` (`sudo apt install clang lld`). The native build
+You need [Blood](https://github.com/anomalyco/blood) (the version is pinned in `workspace.blood`) and Clang 19+ with `wasm-ld` (on Ubuntu 24.04, `sudo apt install clang-19 lld-19` and add
+`/usr/lib/llvm-19/bin` to your `PATH`). The native build
 uses the system SDL2 (`libsdl2-2.0-0`) and has only been tested on Linux x86-64.
 
 | File | Contents |
