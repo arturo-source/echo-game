@@ -22,7 +22,11 @@ with that same wave: **if your light touches them, they heard you.** One distanc
 the picture and the hearing, so what you see is exactly what they can hear.
 
 Each level hides a **lost voice**, a pink speech bubble that tells a piece of the story. The exit stays
-locked until you pick it up. A card at the start of every level shows what is new in it.
+locked until you pick it up, and once you have it, dying does not take it away. The title screen shows
+which voices you have found, and lets you read them again.
+
+The first ten levels each teach one thing, with a card at the start. Then come **the depths**: six harder
+levels with nothing new and nothing explained, where everything you know has to work together.
 
 | Keyboard and mouse | Gamepad | Action |
 |---|---|---|
@@ -43,16 +47,16 @@ stone.
 
 **Who is down there.** The *listener* goes to where the noise was. The *sleeper* ignores footsteps, but
 a loud noise launches it at the source, where it falls asleep again. The *mimic* repeats what it hears
-a second later, from where it stands.
+a second later, from where it stands, and other mimics repeat it in turn.
 
 **What shuts the way.** *Crystal* gives way for a few seconds if you whistle up close. *Gates* open for
-good when the bell rings, and only a stone reaches the bell.
+good when the bell rings, and only a stone reaches the bell. The stone bounces back towards you.
 
 ## Development
 
 ```sh
 . ./env.sh        # finds Blood, LLVM and SDL2, including copies in your home directory
-blood test        # includes a bot that beats all ten levels
+blood test        # includes a bot that beats all sixteen levels
 blood lint
 ./build.sh        # writes dist/echo.html
 ./build-native.sh # writes dist/echo
@@ -65,7 +69,7 @@ uses the system SDL2 (`libsdl2-2.0-0`) and has only been tested on Linux x86-64.
 | File | Contents |
 |---|---|
 | `src/tuning.blood` | The rules as numbers: speeds and reaches |
-| `src/levels.blood` | The maps, drawn in characters, and their legend |
+| `src/levels.blood` | The maps, drawn in characters, their legend and the story |
 | `src/things.blood` | What each thing is called and does, for the cards |
 | `src/lang.blood` | Languages; every text carries both versions together |
 | `src/field.blood` | Sound propagation (eikonal equation by fast marching) |

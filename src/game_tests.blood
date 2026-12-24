@@ -67,10 +67,10 @@ test "el altavoz nunca recibe basura" {
     }
 }
 
-test "tras el décimo nivel llega el final, y del final se vuelve a la portada" {
-    let g = Game.new(10)
+test "tras el último nivel llega el final, y del final se vuelve a la portada" {
+    let g = Game.new(16)
     let px: Vec<u32> = Vec.filled(VIEW_W * VIEW_H, 0u32)
-    g.enter(9)
+    g.enter(15)
     press(mut g, 0, 5)
     g.world.voice = .None
     g.world.x = g.world.exit.x
@@ -172,4 +172,52 @@ test "consejos y fichas caben en la pantalla, con teclado y con mando, y todo se
         press(mut g, 0, 5)
         g.paint(mut px)
     }
+}
+
+test "tras las lecciones se baja a las profundidades, que no llevan ficha" {
+    let g = Game.new(10)
+    let px: Vec<u32> = Vec.filled(VIEW_W * VIEW_H, 0u32)
+    g.enter(9)
+    press(mut g, 0, 5)
+    g.world.voice = .None
+    g.world.x = g.world.exit.x
+    g.world.y = g.world.exit.y
+    press(mut g, 0, 60)
+    press(mut g, CONFIRM, 1)
+    assert g.screen == .Descent && g.unlocked == 11
+    press(mut g, 0, 100)
+    g.paint(mut px)
+    press(mut g, CONFIRM, 1)
+    assert g.screen == .Play && g.level == 10 && g.world.deep
+}
+
+test "la voz recogida sobrevive a la muerte y al reintento, pero no a empezar de nuevo" {
+    let g = Game.new(10)
+    g.enter(2)
+    if g.world.voice is .Some(v) {
+        g.world.x = v.x
+        g.world.y = v.y
+    }
+    press(mut g, 0, 2)
+    assert g.world.has_voice
+    g.world.x = g.world.foes[0].x
+    g.world.y = g.world.foes[0].y
+    press(mut g, 0, 200)
+    assert g.world.status == .Playing && g.deaths == 1 && g.world.has_voice && g.world.exit_open()
+    press(mut g, RESTART, 1)
+    assert g.world.has_voice && g.world.exit_open()
+    g.present(2)
+    assert !g.world.has_voice && !g.world.exit_open()
+}
+
+test "el guardado recuerda las dieciséis voces y entiende las partidas de antes" {
+    let g = Game.new(16)
+    g.voices = 0x8401
+    g.lang = .Spanish
+    let again = Game.new(g.save())
+    assert again.voices == 0x8401 && again.lang == .Spanish && again.unlocked == 16
+    // De cuando había diez niveles: idioma en español y todas las voces.
+    let old = Game.new(1023u32 << 8u32 | 10u32 | SPANISH_BIT)
+    assert old.voices == 1023 && old.lang == .Spanish && old.unlocked == 11
+    assert Game.new(10).unlocked == 10
 }

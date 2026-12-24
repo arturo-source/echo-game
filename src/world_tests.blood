@@ -123,7 +123,7 @@ fn both_ends(w: World) -> bool {
 }
 
 test "a lo loco, los oyentes ganan" {
-    for n in [3u64, 4, 5, 6, 7, 8, 9, 10] {
+    for n in 3u64..LEVEL_COUNT + 1 {
         let w = World.load(LEVELS[n - 1])
         let voice = spot_of_voice(w)
         let goal = tile_index(w.exit.x, w.exit.y)
@@ -227,4 +227,63 @@ test "las piedras al otro lado del vacío no cuentan: hay que avisar" {
     assert !w.out_of_stones()
     w.rocks = [center(COLS + 15)]
     assert w.gated() && w.out_of_stones()
+}
+
+test "11: el teléfono" {
+    let w = bot_run(10, [Do.Walk(7, 6), Do.Whistle(0.9), Do.Wait(0.8), Do.Walk(29, 7), Do.Whistle(0.05), Do.Wait(0.2), Do.Walk(29, 10), Do.Walk(24, 10), Do.Whistle(0.4), Do.Wait(2.5), Do.Walk(3, 10), Do.Walk(3, 14)])
+    expect(w, .Won)
+}
+
+test "12: la llave dormida" {
+    let w = bot_run(11, [Do.Walk(4, 4), Do.Throw(13, 4), Do.Wait(4.0), Do.Walk(13, 8), Do.Throw(13, 14), Do.Walk(9, 8), Do.Wait(4.0), Do.Walk(13, 3), Do.Walk(23, 6), Do.Walk(25, 8), Do.Sneak(25, 13), Do.Walk(19, 13)])
+    expect(w, .Won)
+}
+
+test "13: una sola piedra" {
+    let w = bot_run(12, [Do.Walk(12, 10), Do.Throw(12, 4), Do.Wait(0.5), Do.Sneak(7, 11), Do.Wait(9.0), Do.Sneak(12, 6), Do.Walk(12, 9), Do.Sneak(21, 11), Do.Walk(23, 11), Do.Whistle(0.05), Do.Wait(0.3), Do.Walk(26, 11), Do.Throw(26, 7), Do.Wait(1.2), Do.Walk(29, 11), Do.Walk(29, 3), Do.Walk(24, 3), Do.Walk(19, 6)])
+    expect(w, .Won)
+}
+
+test "14: el eco traidor" {
+    let w = bot_run(13, [Do.Walk(10, 8), Do.Sneak(16, 8), Do.Whistle(0.05), Do.Sneak(16, 10), Do.Wait(2.0), Do.Walk(27, 8), Do.Walk(28, 3), Do.Walk(22, 13), Do.Sneak(8, 13), Do.Walk(3, 13)])
+    expect(w, .Won)
+}
+
+test "15: a oscuras" {
+    let w = bot_run(14, [Do.Walk(14, 3), Do.Walk(19, 3), Do.Sneak(22, 5), Do.Walk(25, 2), Do.Walk(26, 4), Do.Sneak(26, 9), Do.Walk(27, 14)])
+    expect(w, .Won)
+}
+
+test "16: la campana al final" {
+    let w = bot_run(15, [Do.Sneak(12, 8), Do.Walk(20, 8), Do.Throw(15, 8), Do.Walk(22, 10), Do.Wait(12.0), Do.Walk(26, 7), Do.Walk(28, 3), Do.Walk(26, 7), Do.Sneak(20, 8), Do.Throw(16, 4), Do.Walk(22, 10), Do.Wait(4.0), Do.Walk(30, 8)])
+    expect(w, .Won)
+}
+
+test "en las profundidades tampoco hay atajos: cada estorbo tapa el único paso" {
+    // El teléfono, dos veces; la llave dormida; el de la chapa; el del eco; el que duerme ante la última reja.
+    for q in [(11u64, 28u64, 6u64), (11, 12, 10), (12, 9, 8), (12, 13, 4), (13, 29, 6), (14, 18, 8), (16, 25, 8)] {
+        let w = World.load(LEVELS[q.0 - 1])
+        for d in mut w.doors { d.open = 100.0 }
+        assert both_ends(w)
+        w.tiles[q.2 * COLS + q.1] = .Wall
+        assert !both_ends(w)
+    }
+    for n in [13u64, 14, 16] { assert !both_ends(World.load(LEVELS[n - 1])) }
+}
+
+test "la piedra rebota en la campana: desde lejos se pierde, desde la repisa vuelve" {
+    let far = World.load(LEVELS[12])
+    let at = center(4 * COLS + 4)
+    far.x = at.x
+    far.y = at.y
+    far.step(Input { aim: true, mx: 250.0, my: 90.0 })
+    bot_wait(mut far, 2.0)
+    assert !far.gated() && far.out_of_stones()
+    let near = World.load(LEVELS[12])
+    let ledge = center(9 * COLS + 12)
+    near.x = ledge.x
+    near.y = ledge.y
+    near.step(Input { aim: true, mx: 250.0, my: 90.0 })
+    bot_wait(mut near, 2.0)
+    assert !near.gated() && !near.out_of_stones()
 }

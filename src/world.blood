@@ -156,6 +156,8 @@ pub struct World {
     pub voice_beat: f32 = 2.0
     /// Sube cada vez que cambia el terreno, para que el pintado sepa rehacerse.
     pub terrain: u32 = 1
+    /// En las profundidades la roca es de otro color.
+    pub deep: bool = false
     scratch: Scratch
     pool: Vec<Vec<f32>>
     queue: Vec<u16>
@@ -498,7 +500,7 @@ fn World.fly(mut w: World) {
             }
         }
         if struck {
-            w.rocks.push(Spot { x: s.x, y: s.y })
+            w.rebound(s)
         } else if w.blocked(tile_index(nx, ny)) {
             // Contra la pared: suena seco y cae al pie.
             w.land(s.x, s.y, 1.0)
@@ -513,6 +515,13 @@ fn World.fly(mut w: World) {
         w.flying[i] = last
         w.flying.truncate(w.flying.len() - 1)
     }
+}
+
+/// La piedra que da en la campana rebota hacia quien la lanzó. Si debajo hay abismo, se pierde.
+fn World.rebound(mut w: World, s: Flying) {
+    let x = s.x - s.vx / THROW_SPEED * BELL_REBOUND
+    let y = s.y - s.vy / THROW_SPEED * BELL_REBOUND
+    if !w.blocked(tile_index(x, y)) && w.tile_at(x, y) != .Abyss { w.rocks.push(Spot { x, y }) }
 }
 
 fn World.land(mut w: World, x: f32, y: f32, loudness: f32) {
@@ -700,7 +709,8 @@ fn expose(wave: Wave, before: f32, mut light: [f32]) {
 fn World.hear(mut w: World, k: u64, source: Source, at: Spot, d: f32, reach: f32) {
     match w.foes[k].kind {
         .Mimic => {
-            if source != .Mimic && w.foes[k].timer <= 0.0 && w.foes[k].echo <= 0.0 && reach >= 60.0 {
+            // También repite a otro imitador. A sí mismo no: tras hablar, descansa.
+            if w.foes[k].timer <= 0.0 && w.foes[k].echo <= 0.0 && reach >= 60.0 {
                 w.foes[k].echo = (reach * 1.4).clamp(120.0, 340.0)
                 w.foes[k].timer = MIMIC_DELAY
             }

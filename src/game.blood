@@ -2,7 +2,7 @@
 namespace echo
 
 @derive(Copy, Eq, Show)
-pub enum Screen { Title, Card, Play, Cleared, Ending }
+pub enum Screen { Title, Card, Play, Cleared, Descent, Ending }
 
 const UP: u32 = 1
 const DOWN: u32 = 2
@@ -49,7 +49,7 @@ const ROSE: Rgb = Rgb { r: 1.0, g: 0.36, b: 0.3 }
 pub struct Game {
     pub screen: Screen
     pub level: u64
-    /// Cuántos niveles se pueden elegir, 1..=10.
+    /// Cuántos niveles se pueden elegir, 1..=LEVEL_COUNT.
     pub unlocked: u64
     /// Un bit por voz encontrada.
     pub voices: u32
@@ -71,24 +71,29 @@ pub struct Game {
     /// El último consejo y los segundos que lleva a la vista.
     tip: str
     tip_age: f32
+    /// Segundos desde que se recogió la voz.
+    quote_age: f32
 }
 
-/// `save` empaqueta el progreso: niveles abiertos en los 8 bits bajos, voces en los diez
-/// siguientes y el idioma en el de después.
+/// `save` empaqueta el progreso: niveles abiertos en los 8 bits bajos, las diez primeras voces en
+/// los siguientes, después el idioma y, a continuación, las voces de las profundidades.
 pub fn Game.new(save: u32) -> Game {
     let unlocked = (save & 255u32).to_u64()
+    let voices = save >> 8u32 & 1023u32 | (save >> 19u32 & 63u32) << 10u32
+    // Quien acabó el juego cuando tenía diez niveles ya puede bajar.
+    if unlocked == LESSONS && voices >> 9u32 & 1u32 == 1u32 { unlocked = LESSONS + 1 }
     let lang: Lang = if save & SPANISH_BIT != 0 { .Spanish } else { .English }
     let g = Game {
-        screen: .Title, level: 0, unlocked: umax(umin(unlocked, LEVEL_COUNT), 1), voices: save >> 8u32 & 1023u32, deaths: 0
+        screen: .Title, level: 0, unlocked: umax(umin(unlocked, LEVEL_COUNT), 1), voices, deaths: 0
         lang, world: World.load(title_map(lang)), synth: Synth.new(), albedo: Vec.filled(VIEW_W * VIEW_H, 0u32), painted: 0
-        held: 0, t: 0.0, beat: 0.4, turn: 0, armed: false, breath: false, pad: false, tip: "", tip_age: 0.0
+        held: 0, t: 0.0, beat: 0.4, turn: 0, armed: false, breath: false, pad: false, tip: "", tip_age: 0.0, quote_age: 0.0
     }
     g.to_title()
     g
 }
 
 pub fn Game.save(g: Game) -> u32 {
-    g.voices << 8u32 | g.unlocked.to_u32() | (if g.lang == .Spanish { SPANISH_BIT } else { 0u32 })
+    (g.voices & 1023u32) << 8u32 | (g.voices >> 10u32) << 19u32 | g.unlocked.to_u32() | (if g.lang == .Spanish { SPANISH_BIT } else { 0u32 })
 }
 
 fn Game.say(g: Game, en: view str, es: view str) -> view str { match g.lang { .English => en, .Spanish => es } }
@@ -113,18 +118,31 @@ fn Game.carve_title(mut g: Game) {
 pub fn Game.enter(mut g: Game, level: u64) {
     g.level = level
     g.world = World.load(LEVELS[level])
+    g.world.deep = level >= LESSONS
     g.screen = .Play
     g.painted = 0
     g.t = 0.0
     g.armed = false
     g.breath = false
     g.tip_age = 0.0
+    g.quote_age = 0.0
 }
 
-/// Entra en un nivel por primera vez: antes de jugar, la ficha con lo nuevo.
+/// Entra en un nivel por primera vez: antes de jugar, la ficha con lo nuevo, si lo hay.
 pub fn Game.present(mut g: Game, level: u64) {
     g.enter(level)
-    g.screen = .Card
+    if level < LESSONS { g.screen = .Card }
+}
+
+/// Otro intento: la voz que ya se había recogido no se pierde.
+fn Game.retry(mut g: Game) {
+    let kept = g.world.has_voice
+    g.enter(g.level)
+    if kept {
+        g.world.voice = .None
+        g.world.has_voice = true
+        g.quote_age = 60.0
+    }
 }
 
 fn bit_count(x: u32) -> u64 {
@@ -170,12 +188,15 @@ pub fn Game.step(mut g: Game, keys: u32, hand: Hand) {
         .Cleared => {
             g.world.step(Input {})
             if g.t > 0.6 && (go || fresh & (WHISTLE | HELP) != 0) {
-                if g.level + 1 < LEVEL_COUNT { g.present(g.level + 1) } else { g.finish() }
+                if g.level + 1 == LESSONS { g.descend() } else if g.level + 1 < LEVEL_COUNT { g.present(g.level + 1) } else { g.finish() }
             } else if fresh & RESTART != 0 {
                 g.enter(g.level)
             } else if fresh & BACK != 0 {
                 g.to_title()
             }
+        }
+        .Descent => {
+            if g.t > 1.5 && (go || fresh & (WHISTLE | HELP) != 0) || g.t > 9.0 { g.present(LESSONS) } else if fresh & BACK != 0 { g.to_title() }
         }
         .Ending => {
             g.haunt(2.4)
@@ -183,6 +204,14 @@ pub fn Game.step(mut g: Game, keys: u32, hand: Hand) {
         }
     }
     for e in std.mem.take(mut g.world.sfx) { g.synth.play(e) }
+}
+
+/// Entre las lecciones y las profundidades: una caída a oscuras.
+fn Game.descend(mut g: Game) {
+    g.screen = .Descent
+    g.world.ghost = true
+    g.t = 0.0
+    g.armed = false
 }
 
 fn Game.finish(mut g: Game) {
@@ -231,7 +260,7 @@ fn Game.step_play(mut g: Game, bits: u32, fresh: u32, hand: Hand, push: f32) {
         return
     }
     if fresh & RESTART != 0 {
-        g.enter(g.level)
+        g.retry()
         return
     }
     if fresh & HELP != 0 && g.world.status == .Playing {
@@ -245,7 +274,7 @@ fn Game.step_play(mut g: Game, bits: u32, fresh: u32, hand: Hand, push: f32) {
         g.synth.dread *= 0.96
         g.world.step(Input {})
         let hurry = fresh & (CONFIRM | WHISTLE | MOUSE) != 0
-        if g.world.over > 2.6 || (g.world.over > 0.5 && hurry) { g.enter(g.level) }
+        if g.world.over > 2.6 || (g.world.over > 0.5 && hurry) { g.retry() }
         return
     }
     let dx = held(bits, RIGHT) - held(bits, LEFT)
@@ -259,6 +288,7 @@ fn Game.step_play(mut g: Game, bits: u32, fresh: u32, hand: Hand, push: f32) {
         dx, dy, sneak: bits & SNEAK != 0 || (stick && push < STICK_WALK), whistle: bits & WHISTLE != 0 && g.breath
         lob: bits & LOB != 0, aim: bits & MOUSE != 0 && g.armed, mx: hand.mx, my: hand.my, tilt_x: hand.rx, tilt_y: hand.ry
     })
+    if g.world.has_voice { g.quote_age += DT }
     let tip = g.coach()
     g.tip_age += DT
     if tip.en != g.tip {
@@ -307,6 +337,7 @@ pub fn Game.paint(mut g: Game, mut px: [u32]) {
         .Card => g.paint_card(mut px)
         .Play => g.paint_hud(mut px)
         .Cleared => g.paint_cleared(mut px)
+        .Descent => g.paint_descent(mut px)
         .Ending => g.paint_ending(mut px)
     }
     if g.synth.mute { draw_text(mut px, g.say("muted (N)", "sin sonido (N)"), 550, 8, 1, DIM, 0.8) }
@@ -323,18 +354,35 @@ const BUTTONS: Text = Text {
     es: "palanca izq. andar (suave: puntillas) · A silbar · RT lanzar · palanca der. apuntar · START ayuda"
 }
 
+/// El número de un nivel: las profundidades cuentan aparte, en romanos.
+fn numeral(level: u64) -> str {
+    if level < LESSONS { return "${level + 1}" }
+    ["I", "II", "III", "IV", "V", "VI"][level - LESSONS].clone()
+}
+
 fn Game.paint_title(g: Game, mut px: [u32]) {
     let a = ease(g.t, 0.8, 2.0)
     draw_centered(mut px, g.say("in the dark, you only see what makes a sound", "a oscuras, solo ves lo que suena"), 40, 1, DIM, a)
     let name: view str = LEVELS[g.level].name.pick(g.lang)
     let left = if g.level > 0 { "◄ " } else { "  " }
     let right = if g.level + 1 < g.unlocked { " ►" } else { "  " }
-    draw_centered(mut px, "$left${g.level + 1}. $name$right", 256, 2, PAPER, a)
+    draw_centered(mut px, "$left${numeral(g.level)}. $name$right", 256, 2, PAPER, a)
     let blink = 0.55 + 0.45 * (g.t * 3.0).sin()
     draw_centered(mut px, if g.pad { g.say("A to go in", "A para entrar") } else { g.say("ENTER or click to go in", "ENTER o clic para entrar") }, 284, 1, GREEN, a * blink)
-    let found = bit_count(g.voices)
-    if found > 0 { draw_centered(mut px, g.say("voices found: $found of $LEVEL_COUNT", "voces encontradas: $found de $LEVEL_COUNT"), 300, 1, PINK, a * 0.9) }
-    draw_centered(mut px, if g.pad { BUTTONS.pick(g.lang) } else { KEYS.pick(g.lang) }, 330, 1, DIM, a * 0.85)
+    // Un punto por nivel: lleno y rosa si su voz ya se ha encontrado, con cerco el elegido.
+    for n in 0..g.unlocked {
+        let x = VIEW_W.to_f32() * 0.5 + (n.to_f32() - (g.unlocked - 1).to_f32() * 0.5) * 12.0 + (if g.unlocked > LESSONS { (if n >= LESSONS { 5.0f32 } else { 0.0f32 - 5.0 }) } else { 0.0f32 })
+        let got = g.voices >> n.to_u32() & 1u32 == 1u32
+        disc(mut px, x, 304.0, if got { 3.0 } else { 1.5 }, if got { PINK } else { DIM }, a)
+        if n == g.level { hoop(mut px, x, 304.0, 5.0, PAPER, a) }
+    }
+    // Y la voz del elegido, para volver a leerla.
+    if g.voices >> g.level.to_u32() & 1u32 == 1u32 {
+        let half = text_width(LEVELS[g.level].voice.pick(g.lang), 1).to_f32() * 0.5
+        sprite(mut px, BUBBLE, 320.0 - half - 12.0, 322.0, 1, false, a)
+        draw_centered(mut px, LEVELS[g.level].voice.pick(g.lang), 318, 1, PINK, a)
+    }
+    draw_centered(mut px, if g.pad { BUTTONS.pick(g.lang) } else { KEYS.pick(g.lang) }, 334, 1, DIM, a * 0.85)
     draw_centered(mut px, if g.pad { g.say("Y: español · best with headphones", "Y: English · mejor con auriculares") } else { g.say("L: español · gamepad supported · best with headphones", "L: English · también con mando · mejor con auriculares") }, 344, 1, DIM, a * 0.75)
 }
 
@@ -362,8 +410,9 @@ fn World.near_crystal(w: World) -> bool {
 pub fn Game.coach(g: Game) -> Text {
     let w = g.world
     if w.knock > 0.0 { return COACH_SHUT }
-    if w.exit_open() { return COACH_OPEN }
     if g.stuck() { return COACH_STUCK }
+    if w.exit_open() { return if g.level < LESSONS { COACH_OPEN } else { BLANK } }
+    if g.level >= LESSONS { return BLANK }
     if g.level == 0 {
         if w.walked < 60.0 { return COACH_WALK }
         if w.near_crystal() { return COACH_CRYSTAL }
@@ -380,7 +429,7 @@ fn Game.paint_card(g: Game, mut px: [u32]) {
     let shade = Rgb { r: 0.02, g: 0.03, b: 0.055 }
     for y in 0..VIEW_H { for x in 0..VIEW_W { blend(mut px, x, y, shade, 0.93) } }
     let level = LEVELS[g.level]
-    draw_centered(mut px, "${g.level + 1} / $LEVEL_COUNT", 34, 1, DIM, 1.0)
+    draw_centered(mut px, if g.level < LESSONS { "${g.level + 1} / $LESSONS" } else { "${numeral(g.level)} / VI" }, 34, 1, DIM, 1.0)
     draw_centered(mut px, level.name.pick(g.lang), 50, 3, PAPER, 1.0)
     let rows: u64 = 0
     for t in level.things { if t != .Nothing { rows += 1 } }
@@ -433,6 +482,11 @@ fn Game.paint_thing(g: Game, mut px: [u32], t: Thing, x: u64, y: u64) {
 
 fn Game.paint_hud(g: Game, mut px: [u32]) {
     let w = g.world
+    // Sin ficha, el nombre del nivel se deja ver un momento.
+    if g.level >= LESSONS && !w.has_voice {
+        let intro = ease(g.t, 0.2, 0.7) * (1.0 - ease(g.t, 2.6, 3.4))
+        draw_centered(mut px, "${numeral(g.level)}. ${LEVELS[g.level].name.pick(g.lang)}", 150, 3, PAPER, intro)
+    }
     // El consejo se apaga solo; vuelve cuando cambia o con cada intento.
     let urgent = w.knock > 0.0 || g.stuck()
     let fade = if urgent { 1.0f32 } else { ease(g.tip_age, 0.1, 0.6) * (1.0 - ease(g.tip_age, 9.0, 11.0)) }
@@ -452,7 +506,7 @@ fn Game.paint_hud(g: Game, mut px: [u32]) {
         for j in 0..3u64 { blend(mut px, 558 + i, 353 + j, ink, if on { 0.95 } else { 0.18 }) }
     }
     if w.has_voice && w.status == .Playing {
-        draw_centered(mut px, LEVELS[g.level].voice.pick(g.lang), 8, 1, PINK, 0.85)
+        draw_centered(mut px, LEVELS[g.level].voice.pick(g.lang), 8, 1, PINK, 0.85 * (1.0 - ease(g.quote_age, 10.0, 12.0)))
     }
     if w.status == .Caught { draw_centered(mut px, g.say("they heard you", "te han oído"), 160, 3, ROSE, ease(w.over, 0.15, 0.6)) }
     if w.status == .Fallen { draw_centered(mut px, "...", 160, 3, DIM, ease(w.over, 0.4, 1.0)) }
@@ -477,8 +531,8 @@ fn Game.paint_cleared(g: Game, mut px: [u32]) {
 }
 
 const FINALE: [Text; 4] = [
-    Text { en: "You come out with ten voices in your throat.", es: "Sales con diez voces en la garganta." },
-    Text { en: "One by one, you give them back to the air.", es: "Una a una, las devuelves al aire." },
+    Text { en: "The last voice was yours. You had left it down there.", es: "La última voz era la tuya. La habías dejado abajo." },
+    Text { en: "You say your name out loud. Below, one by one, they remember theirs.", es: "Dices tu nombre en alto. Abajo, uno a uno, recuerdan el suyo." },
     Text { en: "And for the first time, the dark answers with light.", es: "Y por primera vez, la oscuridad contesta con luz." },
     Text { en: "The end", es: "Fin" },
 ]
@@ -488,6 +542,17 @@ const FAREWELL: [Text; 4] = [
     Text { en: "Below, there are voices still waiting for an answer.", es: "Abajo quedan voces que aún esperan respuesta." },
     Text { en: "The end... almost", es: "Fin... casi" },
 ]
+
+/// El ojo cae, y su luz es lo único que hay.
+fn Game.paint_descent(g: Game, mut px: [u32]) {
+    let night = Rgb { r: 0.008, g: 0.008, b: 0.02 }
+    for y in 0..VIEW_H { for x in 0..VIEW_W { blend(mut px, x, y, night, ease(g.t, 0.0, 0.6)) } }
+    let y = 60.0 + g.t * 26.0
+    for k in 1..9u64 { disc(mut px, 320.0, (y - k.to_f32() * 9.0).max(0.0), 3.4 - k.to_f32() * 0.35, Rgb { r: 0.3, g: 0.5, b: 0.6 }, 0.22 - k.to_f32() * 0.024) }
+    paint_eye(mut px, 320.0, y, 1.0, Spot { x: 0.0, y: 1.0 }, 1.0)
+    draw_centered(mut px, g.say("You know how to listen now.", "Ya sabes escuchar."), 150, 2, PAPER, ease(g.t, 0.6, 1.4) * (1.0 - ease(g.t, 3.6, 4.2)))
+    draw_centered(mut px, g.say("Go down.", "Ahora baja."), 150, 3, PINK, ease(g.t, 4.4, 5.2))
+}
 
 fn Game.paint_ending(g: Game, mut px: [u32]) {
     let found = bit_count(g.voices)

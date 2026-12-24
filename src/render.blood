@@ -101,7 +101,7 @@ pub fn bake(w: World, mut albedo: [u32]) {
                 .Wall => {
                     let e = edge(w, x, y) { t => t != .Wall }
                     let v = if e <= 2.0 { 1.0f32 } else { (0.62 - e * 0.065).max(0.05) * (0.75 + 0.5 * speck(x / 2, y / 2)) }
-                    Rgb { r: v * 0.86, g: v * 0.93, b: v }
+                    if w.deep { Rgb { r: v * 0.86, g: v * 0.7, b: v } } else { Rgb { r: v * 0.86, g: v * 0.93, b: v } }
                 }
                 .Crystal => {
                     let lx = x % 20

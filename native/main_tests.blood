@@ -31,6 +31,8 @@ test "perder el foco suelta los mandos" {
 
 test "un guardado ilegible vale cero" {
     assert parse_save("262154\n") == 262154
+    // Todo lo que puede llegar a guardarse.
+    assert parse_save("33554431") == 33554431
     assert parse_save("hola") == 0
     assert parse_save("") == 0
     assert parse_save("99999999999999999999") == 0
