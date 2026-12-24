@@ -32,7 +32,7 @@ pub struct Hand {
     pub ry: f32 = 0.0
 }
 
-/// Por debajo de esto la palanca está en reposo; hasta `STICK_WALK`, se va de puntillas.
+/// Por debajo de esto la palanca está en reposo; hasta `STICK_WALK`, se va con sigilo.
 const STICK_REST: f32 = 0.25
 const STICK_WALK: f32 = 0.65
 
@@ -346,12 +346,12 @@ pub fn Game.paint(mut g: Game, mut px: [u32]) {
 fn ease(t: f32, from: f32, to: f32) -> f32 { ((t - from) / (to - from)).clamp(0.0, 1.0) }
 
 const KEYS: Text = Text {
-    en: "WASD walk · SHIFT tiptoe · SPACE whistle · click or E throw · R restart · H help · ESC quit · N mute"
-    es: "WASD andar · MAYÚS de puntillas · ESPACIO silbar · clic o E lanzar · R reiniciar · H ayuda · ESC salir"
+    en: "WASD walk · SHIFT sneak · SPACE whistle · click or E throw · R restart · H help · ESC quit · N mute"
+    es: "WASD andar · MAYÚS sigilo · ESPACIO silbar · clic o E lanzar · R reiniciar · H ayuda · ESC salir"
 }
 const BUTTONS: Text = Text {
-    en: "left stick walk (gently: tiptoe) · A whistle · RT throw · right stick aim · Y restart · START help"
-    es: "palanca izq. andar (suave: puntillas) · A silbar · RT lanzar · palanca der. apuntar · START ayuda"
+    en: "left stick walk (gently: sneak) · A whistle · RT throw · right stick aim · Y restart · START help"
+    es: "palanca izq. andar (suave: sigilo) · A silbar · RT lanzar · palanca der. apuntar · START ayuda"
 }
 
 /// El número de un nivel: las profundidades cuentan aparte, en romanos.
@@ -444,6 +444,11 @@ fn Game.paint_card(g: Game, mut px: [u32]) {
         draw_text(mut px, with_keys(e.what, g.lang, g.pad), 140, y + 25, 1, PAPER, 1.0)
         draw_text(mut px, with_keys(e.how, g.lang, g.pad), 140, y + 37, 1, PAPER, 0.8)
         y += pitch
+    }
+    // Sin nada nuevo que presentar, solo el ojo y la pista.
+    if rows == 0 {
+        g.paint_thing(mut px, .You, 320, 150)
+        draw_centered(mut px, with_keys(level.hint, g.lang, g.pad), 206, 1, PAPER, 1.0)
     }
     draw_centered(mut px, level.hint2.pick(g.lang), 280, 1, DIM, 1.0)
     draw_centered(mut px, GOAL.pick(g.lang), 298, 1, PINK, 1.0)
