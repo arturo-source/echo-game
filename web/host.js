@@ -1,4 +1,4 @@
-// Anfitrión mínimo: presta pantalla, altavoz, teclado y memoria. El juego entero vive en Blood.
+// Anfitrión mínimo: presta pantalla, altavoz, teclado, mando y memoria. El juego entero vive en Blood.
 (async () => {
   const W = 640, H = 360, STEP = 1 / 60, BLOCK = 1024
   const canvas = document.getElementById('screen')
@@ -40,18 +40,21 @@
   const KEYS = {
     ArrowUp: 1, KeyW: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 4, KeyA: 4, ArrowRight: 8, KeyD: 8,
     ShiftLeft: 16, ShiftRight: 16, Space: 32, KeyE: 64, Enter: 256, NumpadEnter: 256,
-    Escape: 512, KeyR: 1024, KeyN: 2048, KeyL: 4096,
+    Escape: 512, KeyR: 1024, KeyN: 2048, KeyL: 4096, KeyH: 16384,
   }
   const MOUSE = 128
   const down = new Set()
   // Una pulsación más corta que un fotograma no debe perderse.
   let tapped = 0
+  // Con qué se jugó por última vez, para que los textos nombren teclas o botones.
+  let usingPad = false
   let mouse = false, mx = W / 2, my = H / 2
 
   addEventListener('keydown', (e) => {
     const bit = KEYS[e.code]
     if (!bit || e.ctrlKey || e.metaKey || e.altKey) return
     e.preventDefault()
+    usingPad = false
     down.add(e.code)
     if (!e.repeat) tapped |= bit
     wake()
@@ -69,6 +72,7 @@
     canvas.focus()
     canvas.setPointerCapture(e.pointerId)
     point(e)
+    usingPad = false
     mouse = true
     tapped |= MOUSE
     wake()
@@ -76,6 +80,33 @@
   addEventListener('pointermove', point)
   addEventListener('pointerup', () => { mouse = false })
   addEventListener('pointercancel', () => { mouse = false })
+
+  // ── Mando ────────────────────────────────────────────────
+  // Distribución estándar: A, B, X, Y, LB, RB, LT, RT, SELECT, START, L3, R3 y la cruceta.
+  const PAD = 8192
+  const BUTTONS = [32 | 256, 16, 64, 1024, 16, 64, 16, 64, 512, 16384, 0, 2048, 1, 2, 4, 8]
+  const sticks = [0, 0, 0, 0]
+  const notice = document.getElementById('notice')
+  function readPads() {
+    let bits = 0
+    sticks.fill(0)
+    for (const pad of navigator.getGamepads?.() ?? []) {
+      if (!pad || !pad.connected) continue
+      pad.buttons.forEach((b, i) => { if (b.pressed || b.value > 0.4) bits |= BUTTONS[i] ?? 0 })
+      for (let i = 0; i < 4; i++) {
+        const v = pad.axes[i] ?? 0
+        if (Math.abs(v) > Math.abs(sticks[i])) sticks[i] = v
+      }
+    }
+    if (bits || sticks.some((v) => Math.abs(v) > 0.4)) {
+      if (!usingPad) wake()
+      usingPad = true
+    }
+    // El navegador no deja sonar nada hasta que se toca la página o el teclado; el mando no cuenta.
+    notice.hidden = !(usingPad && audio?.state !== 'running')
+    if (!notice.hidden) notice.textContent = spanish() ? 'Haz clic o pulsa una tecla para activar el sonido' : 'Click or press a key to turn the sound on'
+    return bits | (usingPad ? PAD : 0)
+  }
 
   // ── Sonido ───────────────────────────────────────────────
   let audio = null, next = 0
@@ -119,11 +150,12 @@
     try {
       debt = Math.min(debt + (now - last) / 1000, 0.1)
       last = now
+      const buttons = readPads()
       while (debt >= STEP) {
-        let bits = tapped | (mouse ? MOUSE : 0)
+        let bits = buttons | tapped | (mouse ? MOUSE : 0)
         for (const code of down) bits |= KEYS[code]
         tapped = 0
-        echo.echo_step(game, bits, mx, my)
+        echo.echo_step(game, bits, mx, my, ...sticks)
         debt -= STEP
       }
       echo.echo_paint(game, pixels, W * H)

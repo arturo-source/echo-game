@@ -1,7 +1,7 @@
 namespace echo
 
 fn press(mut g: Game, bits: u32, frames: u64) {
-    for _ in 0..frames { g.step(bits, 0.0, 0.0) }
+    for _ in 0..frames { g.step(bits, Hand {}) }
 }
 
 test "de la portada al segundo nivel, y el progreso se guarda" {
@@ -9,16 +9,30 @@ test "de la portada al segundo nivel, y el progreso se guarda" {
     press(mut g, 0, 30)
     assert g.screen == .Title && g.unlocked == 1
     press(mut g, CONFIRM, 1)
+    press(mut g, 0, 30)
+    // Primero la ficha, que espera.
+    assert g.screen == .Card && g.level == 0 && g.world.time == 0.0
+    press(mut g, WHISTLE, 20)
+    assert g.screen == .Play && g.world.charge == 0.0
+    // Sin la voz, la salida no se abre.
+    g.world.x = g.world.exit.x
+    g.world.y = g.world.exit.y
     press(mut g, 0, 5)
-    assert g.screen == .Play && g.level == 0
-    for leg in [(DOWN, 56u64), (RIGHT, 94), (DOWN, 80), (LEFT, 100), (DOWN, 60), (RIGHT, 140), (UP, 42), (RIGHT, 195), (DOWN, 76), (RIGHT, 50)] {
-        press(mut g, leg.0, leg.1)
+    assert g.screen == .Play && g.world.knock > 0.0
+    if g.world.voice is .Some(v) {
+        g.world.x = v.x
+        g.world.y = v.y
     }
-    assert g.screen == .Cleared
+    press(mut g, 0, 2)
+    assert g.world.has_voice
+    g.world.x = g.world.exit.x
+    g.world.y = g.world.exit.y
+    press(mut g, 0, 2)
+    assert g.screen == .Cleared && g.voices == 1
     assert g.save() & 255u32 == 2
     press(mut g, 0, 60)
     press(mut g, CONFIRM, 1)
-    assert g.screen == .Play && g.level == 1
+    assert g.screen == .Card && g.level == 1
     press(mut g, 0, 1)
     press(mut g, BACK, 1)
     assert g.screen == .Title
@@ -45,7 +59,7 @@ test "el altavoz nunca recibe basura" {
     let s = Synth.new()
     let left: Vec<f32> = Vec.filled(2048, 0.0f32)
     let right: Vec<f32> = Vec.filled(2048, 0.0f32)
-    for cue in [Cue.Bell, Cue.Death, Cue.Whistle, Cue.Mimic, Cue.StoneMetal, Cue.Fall, Cue.Alert, Cue.StepWater, Cue.Breath] {
+    for cue in [Cue.Bell, Cue.Death, Cue.Whistle, Cue.Mimic, Cue.StoneMetal, Cue.Fall, Cue.Alert, Cue.GateOpen, Cue.Breath] {
         s.play(Sfx { cue, gain: 1.0, pan: 0.3, pitch: 1.0 })
         s.render(mut left, mut right, 48000.0)
         for v in left { assert v.is_finite() && v.abs() <= 1.0 }
@@ -53,11 +67,12 @@ test "el altavoz nunca recibe basura" {
     }
 }
 
-test "tras el décimo nivel llega el final, y del final se vuelve a la portada" {
-    let g = Game.new(10)
+test "tras el último nivel llega el final, y del final se vuelve a la portada" {
+    let g = Game.new(16)
     let px: Vec<u32> = Vec.filled(VIEW_W * VIEW_H, 0u32)
-    g.enter(9)
+    g.enter(15)
     press(mut g, 0, 5)
+    g.world.voice = .None
     g.world.x = g.world.exit.x
     g.world.y = g.world.exit.y
     press(mut g, 0, 60)
@@ -92,7 +107,117 @@ test "la portada dice Echo en inglés y Eco en español" {
     assert g.screen == .Title && g.world.ghost && g.world.tiles[last_letter].walkable()
     assert Game.new(g.save()).world.tiles[last_letter].walkable()
     press(mut g, CONFIRM, 1)
+    press(mut g, 0, 30)
+    press(mut g, CONFIRM, 1)
     let level = g.world.tiles[last_letter]
     press(mut g, SPEAK, 1)
     assert g.screen == .Play && g.world.tiles[last_letter] == level
+}
+
+test "la palanca del mando: poco inclinada va de puntillas, a tope anda, y la derecha apunta" {
+    let g = Game.new(10)
+    g.enter(1)
+    let x = g.world.x
+    for _ in 0..20u64 { g.step(PAD, Hand { lx: 0.1 }) }
+    assert g.world.x == x && g.pad
+    for _ in 0..20u64 { g.step(PAD, Hand { lx: 0.5 }) }
+    let slow = g.world.x - x
+    assert (slow - SNEAK_SPEED / 3.0).abs() < 1.0
+    for _ in 0..20u64 { g.step(PAD, Hand { lx: 1.0 }) }
+    assert (g.world.x - x - slow - WALK_SPEED / 3.0).abs() < 1.0
+    for _ in 0..3u64 { g.step(PAD | LOB, Hand { ry: 1.0 }) }
+    assert g.world.aiming && g.world.aim_y > 190.0 && g.world.aim_x.abs() < 1.0
+}
+
+test "la ayuda detiene el nivel y vuelve a él" {
+    let g = Game.new(10)
+    g.enter(2)
+    press(mut g, 0, 30)
+    let time = g.world.time
+    press(mut g, HELP, 1)
+    press(mut g, 0, 30)
+    assert g.screen == .Card && g.world.time == time
+    press(mut g, HELP, 1)
+    assert g.screen == .Play && g.level == 2
+}
+
+test "consejos y fichas caben en la pantalla, con teclado y con mando, y todo se pinta" {
+    let px: Vec<u32> = Vec.filled(VIEW_W * VIEW_H, 0u32)
+    for l in [Lang.English, Lang.Spanish] {
+        for pad in [false, true] {
+            for t in COACHING { assert text_width(with_keys(t, l, pad), 1) <= 546 }
+            assert text_width(KEYS.pick(l), 1) <= VIEW_W && text_width(BUTTONS.pick(l), 1) <= VIEW_W
+            for n in 0..LEVEL_COUNT {
+                let level = LEVELS[n]
+                // Las pistas no pisan las piedras ni el medidor.
+                for t in [level.hint, level.hint2] {
+                    let s = with_keys(t, l, pad)
+                    if text_width(s, 1) > 546 || s.contains("<") { std.test.assert_eq(s, "", "cabe") }
+                }
+                for t in level.things {
+                    let e = t.entry()
+                    for x in [e.what, e.how] {
+                        let s = with_keys(x, l, pad)
+                        if text_width(s, 1) > 496 || s.contains("<") { std.test.assert_eq(s, "", "cabe") }
+                    }
+                }
+            }
+        }
+    }
+    for n in 0..LEVEL_COUNT {
+        let g = Game.new(10)
+        g.present(n)
+        g.paint(mut px)
+        g.enter(n)
+        press(mut g, 0, 5)
+        g.paint(mut px)
+    }
+}
+
+test "tras las lecciones se baja a las profundidades, que no llevan ficha" {
+    let g = Game.new(10)
+    let px: Vec<u32> = Vec.filled(VIEW_W * VIEW_H, 0u32)
+    g.enter(9)
+    press(mut g, 0, 5)
+    g.world.voice = .None
+    g.world.x = g.world.exit.x
+    g.world.y = g.world.exit.y
+    press(mut g, 0, 60)
+    press(mut g, CONFIRM, 1)
+    assert g.screen == .Descent && g.unlocked == 11
+    press(mut g, 0, 100)
+    g.paint(mut px)
+    press(mut g, CONFIRM, 1)
+    assert g.screen == .Play && g.level == 10 && g.world.deep
+}
+
+test "la voz recogida sobrevive a la muerte y al reintento, pero no a empezar de nuevo" {
+    let g = Game.new(10)
+    g.enter(2)
+    if g.world.voice is .Some(v) {
+        g.world.x = v.x
+        g.world.y = v.y
+    }
+    press(mut g, 0, 2)
+    assert g.world.has_voice
+    g.world.x = g.world.foes[0].x
+    g.world.y = g.world.foes[0].y
+    press(mut g, 0, 200)
+    assert g.world.status == .Playing && g.deaths == 1 && g.world.has_voice && g.world.exit_open()
+    press(mut g, RESTART, 1)
+    assert g.world.has_voice && g.world.exit_open()
+    g.present(2)
+    assert !g.world.has_voice && !g.world.exit_open()
+}
+
+test "el guardado recuerda las dieciséis voces y entiende las partidas de antes" {
+    let g = Game.new(16)
+    g.voices = 0x8401
+    g.lang = .Spanish
+    let again = Game.new(g.save())
+    assert again.voices == 0x8401 && again.lang == .Spanish && again.unlocked == 16
+    // De cuando había diez niveles: idioma en español y todas las voces.
+    let old = Game.new(1023u32 << 8u32 | 10u32 | SPANISH_BIT)
+    assert old.voices == 1023 && old.lang == .Spanish && old.unlocked == 11
+    assert Game.new(10).unlocked == 10
 }

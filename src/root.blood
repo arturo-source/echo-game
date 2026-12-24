@@ -5,12 +5,13 @@ namespace echo
 @export("echo_open")
 pub fn open(save: u32) -> u64 { std.hot.box_new<Game>(Game.new(save)) }
 
-/// Avanza un sesentavo de segundo. `bits` son las teclas y el ratón, `mx, my` en píxeles del juego.
+/// Avanza un sesentavo de segundo. `bits` son las teclas, el ratón y los botones; `mx, my` van en
+/// píxeles del juego y las dos palancas del mando, `lx, ly` y `rx, ry`, de -1 a 1.
 @export("echo_step")
-pub fn step(handle: u64, bits: u32, mx: f32, my: f32) {
+pub fn step(handle: u64, bits: u32, mx: f32, my: f32, lx: f32, ly: f32, rx: f32, ry: f32) {
     let .Some(g) = std.hot.try_box_take<Game>(handle) else { return }
     defer { std.hot.box_put<Game>(handle, move g) }
-    g.step(bits, mx, my)
+    g.step(bits, Hand { mx, my, lx, ly, rx, ry })
 }
 
 /// Pinta el fotograma en `out`: 640x360 píxeles RGBA.

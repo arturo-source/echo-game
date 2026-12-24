@@ -1,0 +1,112 @@
+/// Las cosas del juego contadas a quien juega: cómo se llaman, qué hacen y para qué sirven.
+namespace echo
+
+@derive(Copy, Eq, Show)
+pub enum Thing { Nothing, You, Voice, Exit, Crystal, Stone, Bell, Abyss, Listener, Grass, Metal, Patrol, Mimic, Sleeper }
+
+pub struct Entry { pub name: Text, pub what: Text, pub how: Text }
+
+pub fn Thing.entry(t: Thing) -> Entry {
+    match t {
+        .Nothing => Entry { name: Text { en: "", es: "" }, what: Text { en: "", es: "" }, how: Text { en: "", es: "" } }
+        .You => Entry {
+            name: Text { en: "You", es: "Tú" }
+            what: Text { en: "Walk with <walk>. Every step makes a sound,", es: "Anda con <walk>. Cada paso suena," }
+            how: Text { en: "and sound is the only light there is.", es: "y el sonido es la única luz que hay." }
+        }
+        .Voice => Entry {
+            name: Text { en: "Lost voice", es: "Voz perdida" }
+            what: Text { en: "There is one in every level, and it tells the story.", es: "Hay una en cada nivel, y cuenta la historia." }
+            how: Text { en: "The exit stays shut until you pick it up.", es: "La salida no se abre hasta que la recoges." }
+        }
+        .Exit => Entry {
+            name: Text { en: "Exit", es: "Salida" }
+            what: Text { en: "With a padlock, it is waiting for the lost voice.", es: "Con candado, espera a la voz perdida." }
+            how: Text { en: "Green, it is open.", es: "En verde, está abierta." }
+        }
+        .Crystal => Entry {
+            name: Text { en: "Crystal", es: "Cristal" }
+            what: Text { en: "Stand next to it and whistle: hold <whistle>, then let go.", es: "Ponte al lado y silba: mantén <whistle> y suelta." }
+            how: Text { en: "It opens for a few seconds.", es: "Se abre unos segundos." }
+        }
+        .Stone => Entry {
+            name: Text { en: "Stone", es: "Piedra" }
+            what: Text { en: "Hold <throw> to aim, let go to throw.", es: "Mantén <throw> para apuntar y suelta para lanzar." }
+            how: Text { en: "It makes a noise where it lands. You can pick it up again.", es: "Hace ruido donde cae. Puedes volver a cogerla." }
+        }
+        .Bell => Entry {
+            name: Text { en: "Bell", es: "Campana" }
+            what: Text { en: "Hit it with a stone: it opens the iron gates for good.", es: "Dale con una piedra: abre las rejas para siempre." }
+            how: Text { en: "It lights up everything, and everyone hears it.", es: "Lo ilumina todo, y todos la oyen." }
+        }
+        .Abyss => Entry {
+            name: Text { en: "Abyss", es: "Abismo" }
+            what: Text { en: "Do not step on it: you fall.", es: "No lo pises: te caes." }
+            how: Text { en: "Stones and sound fly over it.", es: "Las piedras y el sonido pasan por encima." }
+        }
+        .Listener => Entry {
+            name: Text { en: "Listener", es: "Oyente" }
+            what: Text { en: "It is blind. If your wave touches it, it comes for the noise.", es: "Es ciego. Si tu onda lo toca, irá a por el ruido." }
+            how: Text { en: "<sneak-do> to tiptoe: your wave is much smaller.", es: "<sneak-do> para ir de puntillas: tu onda es mucho menor." }
+        }
+        .Grass => Entry {
+            name: Text { en: "Grass", es: "Hierba" }
+            what: Text { en: "It muffles your steps: you can walk close to a listener.", es: "Amortigua los pasos: puedes andar cerca de un oyente." }
+            how: Text { en: "In exchange, you barely see.", es: "A cambio, casi no ves." }
+        }
+        .Metal => Entry {
+            name: Text { en: "Sheet metal", es: "Chapa" }
+            what: Text { en: "It booms: under your feet it gives you away from afar.", es: "Retumba: bajo tus pies te delata desde lejos." }
+            how: Text { en: "Under a stone, it calls them somewhere else.", es: "Bajo una piedra, los llama a otro sitio." }
+        }
+        .Patrol => Entry {
+            name: Text { en: "Listener on its rounds", es: "Oyente de ronda" }
+            what: Text { en: "It walks back and forth without stopping.", es: "Va y vuelve sin descanso." }
+            how: Text { en: "Learn its path, and hide until it has gone by.", es: "Apréndete su camino y escóndete hasta que pase." }
+        }
+        .Mimic => Entry {
+            name: Text { en: "Mimic", es: "Imitador" }
+            what: Text { en: "A parrot. It does not bite: it repeats what it hears, louder.", es: "Un loro. No muerde: repite lo que oye, y más fuerte." }
+            how: Text { en: "Whistle to it, and they will go to it instead of you.", es: "Sílbale, y los demás irán a por él y no a por ti." }
+        }
+        .Sleeper => Entry {
+            name: Text { en: "Sleeper", es: "Durmiente" }
+            what: Text { en: "It ignores your steps, but a loud noise launches it there.", es: "Ignora tus pasos, pero un ruido fuerte lo lanza hacia allí." }
+            how: Text { en: "Then it falls asleep again, wherever it is.", es: "Luego vuelve a dormirse, donde esté." }
+        }
+    }
+}
+
+/// Cambia las marcas `<...>` de un texto por la tecla, o por el botón si se juega con mando.
+pub fn with_keys(text: Text, l: Lang, pad: bool) -> str {
+    let es = l == .Spanish
+    let sneak = if pad { "LT" } else if es { "MAYÚS" } else { "SHIFT" }
+    let hold = if es { "Mantén" } else { "Hold" }
+    let walk = if pad { (if es { "la palanca izquierda" } else { "the left stick" }) } else if es { "WASD o las flechas" } else { "WASD or the arrows" }
+    let whistle = if pad { "A" } else if es { "ESPACIO" } else { "SPACE" }
+    let throw = if pad { "RT" } else if es { "clic (o E)" } else { "click (or E)" }
+    let restart = if pad { "Y" } else { "R" }
+    let raw = if es { text.es.clone() } else { text.en.clone() }
+    // A mano, y no con `replace`: su búsqueda vectorial hace fallar a Clang 19 en WebAssembly con BLOOD_CPU=generic.
+    let out = ""
+    let from: u64 = 0
+    for i in 0..raw.len() {
+        if raw.byte(i) == '<' {
+            out.push(raw[from..i])
+            from = i
+        } else if raw.byte(i) == '>' {
+            match raw[from..i + 1] {
+                "<walk>" => out.push(walk)
+                "<sneak-do>" => out.push("$hold $sneak")
+                "<sneak>" => out.push(sneak)
+                "<whistle>" => out.push(whistle)
+                "<throw>" => out.push(throw)
+                "<restart>" => out.push(restart)
+                _ => out.push(raw[from..i + 1])
+            }
+            from = i + 1
+        }
+    }
+    out.push(raw[from..raw.len()])
+    out
+}

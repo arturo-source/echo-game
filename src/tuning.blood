@@ -30,8 +30,6 @@ pub const BODY: f32 = 5.0
 pub const STEP_REACH: f32 = 64.0
 pub const SNEAK_FACTOR: f32 = 0.35
 pub const STEP_EVERY: f32 = 17.0
-pub const WET_TIME: f32 = 4.0
-pub const DRIP_REACH: f32 = 42.0
 
 pub const WHISTLE_MIN: f32 = 90.0
 pub const WHISTLE_MAX: f32 = 270.0
@@ -42,6 +40,7 @@ pub const THROW_MAX: f32 = 200.0
 pub const THROW_SPEED: f32 = 250.0
 pub const STONE_REACH: f32 = 130.0
 pub const BELL_REACH: f32 = 900.0
+pub const BELL_REBOUND: f32 = 28.0
 
 pub const FOE_CALM: f32 = 34.0
 pub const FOE_HUNT: f32 = 92.0

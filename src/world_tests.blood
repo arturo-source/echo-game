@@ -2,7 +2,7 @@ namespace echo
 
 /// Lo que sabe hacer el bot. Las coordenadas son baldosas.
 @derive(Copy, Show)
-enum Do { Walk(u64, u64), Sneak(u64, u64), Wait(f32), Throw(u64, u64), Whistle(f32) }
+enum Do { Walk(u64, u64), Sneak(u64, u64), Wait(f32), Until(f32), Throw(u64, u64), Whistle(f32) }
 
 fn bot_goto(mut w: World, tx: u64, ty: u64, sneak: bool) {
     let flow: Vec<u16> = []
@@ -47,6 +47,8 @@ fn bot_run(level: u64, plan: [Do]) -> World {
             .Walk(x, y) => bot_goto(mut w, x, y, false)
             .Sneak(x, y) => bot_goto(mut w, x, y, true)
             .Wait(s) => bot_wait(mut w, s)
+            .Until(t) => { let left = t - w.time
+                bot_wait(mut w, left) }
             .Throw(x, y) => {
                 let at = center(y * COLS + x)
                 w.step(Input { aim: true, mx: at.x, my: at.y })
@@ -92,8 +94,6 @@ test "los mapas están bien dibujados y la salida y la voz son alcanzables" {
         }
         assert starts == 1 && exits == 1 && voices == 1
         for l in [Lang.English, Lang.Spanish] {
-            // Las pistas no pisan las piedras ni el medidor, y nada se sale de la pantalla.
-            assert text_width(level.hint.pick(l), 1) <= 546 && text_width(level.hint2.pick(l), 1) <= 546
             assert text_width(level.voice.pick(l), 1) < VIEW_W && text_width(level.name.pick(l), 3) < VIEW_W
         }
         let w = World.load(level)
@@ -104,69 +104,186 @@ test "los mapas están bien dibujados y la salida y la voz son alcanzables" {
         assert flow[tile_index(w.exit.x, w.exit.y)] != LOST
         // Ni rincones a los que solo se llegue en diagonal.
         for i in 0..TILES {
-            if w.passable(i) && flow[i] == LOST { std.test.assert_eq("nivel ${n + 1}: aislada ${i % COLS},${i / COLS}", "no", "si") }
+            // La campana y el imitador pueden vivir en una isla.
+            let island = w.bells.any({ b => tile_index(b.x, b.y) == i })
+            if w.passable(i) && flow[i] == LOST && !island { std.test.assert_eq("nivel ${n + 1}: aislada ${i % COLS},${i / COLS}", "no", "si") }
         }
         if w.voice is .Some(v) { assert flow[tile_index(v.x, v.y)] != LOST }
     }
 }
 
-test "1: abre los oídos" {
-    let w = bot_run(0, [Do.Walk(15, 13), Do.Walk(22, 14)])
-    expect(w, .Won)
-}
+fn spot_of_voice(w: World) -> u64 { if w.voice is .Some(v) { tile_index(v.x, v.y) } else { 0u64 } }
 
-test "2: el suelo que no contesta" {
-    let w = bot_run(1, [Do.Walk(5, 10), Do.Walk(27, 14)])
-    expect(w, .Won)
-}
-
-test "3: algo respira" {
-    let w = bot_run(2, [Do.Sneak(8, 4), Do.Sneak(11, 5), Do.Throw(20, 3), Do.Wait(1.5), Do.Sneak(12, 11), Do.Sneak(25, 11), Do.Sneak(28, 7), Do.Sneak(28, 14)])
-    expect(w, .Won)
+/// Si se puede llegar andando a la voz y a la salida con las puertas y los estorbos como están.
+fn both_ends(w: World) -> bool {
+    let flow: Vec<u16> = []
+    let queue: Vec<u16> = []
+    w.flow_from(tile_index(w.x, w.y), mut flow, mut queue)
+    flow[spot_of_voice(w)] != LOST && flow[tile_index(w.exit.x, w.exit.y)] != LOST
 }
 
 test "a lo loco, los oyentes ganan" {
-    // Menos en el 4: correr sobre la hierba es justo lo que enseña.
-    for n in [3u64, 5, 6, 7, 8, 9, 10] {
+    for n in 3u64..LEVEL_COUNT + 1 {
         let w = World.load(LEVELS[n - 1])
+        let voice = spot_of_voice(w)
         let goal = tile_index(w.exit.x, w.exit.y)
         for d in mut w.doors { d.open = 100.0 }
+        bot_goto(mut w, voice % COLS, voice / COLS, false)
         bot_goto(mut w, goal % COLS, goal / COLS, false)
         std.test.assert_eq("nivel $n, ${say(w)}", "${w.status}", "Status.Caught")
     }
 }
 
+test "nadie llega al final sin usar lo que enseña cada nivel" {
+    // 1 y 9, el cristal; 2 y 7, la campana.
+    for n in [1u64, 2, 7, 9] { assert !both_ends(World.load(LEVELS[n - 1])) }
+    // En la campana no se puede tropezar: hay que lanzarle una piedra.
+    for n in [2u64, 7] {
+        let w = World.load(LEVELS[n - 1])
+        let flow: Vec<u16> = []
+        let queue: Vec<u16> = []
+        w.flow_from(tile_index(w.x, w.y), mut flow, mut queue)
+        for b in w.bells { assert flow[tile_index(b.x, b.y)] == LOST }
+    }
+    // 5, 8 y 9: el primer monstruo tapa el único paso, y hay que apartarlo.
+    for n in [5u64, 8, 9] {
+        let w = World.load(LEVELS[n - 1])
+        for d in mut w.doors { d.open = 100.0 }
+        assert both_ends(w)
+        for f in w.foes {
+            let guard = f.kind == .Sleeper || (n != 9 && f.y < 100.0 && f.kind == .Listener)
+            if guard { w.tiles[tile_index(f.x, f.y)] = .Wall }
+        }
+        assert !both_ends(w)
+    }
+}
+
+test "la salida cerrada no gana, y la campana abre la reja para siempre" {
+    let w = World.load(LEVELS[1])
+    assert w.gated() && !w.exit_open()
+    let far = World.load(LEVELS[1])
+    far.x = far.exit.x
+    far.y = far.exit.y
+    bot_wait(mut far, 0.5)
+    assert far.status == .Playing && far.knock > 0.0
+    w.step(Input { aim: true, mx: 170.0, my: 50.0 })
+    bot_wait(mut w, 10.0)
+    assert !w.gated() && both_ends(w)
+}
+
+test "1: abre los oídos" {
+    let w = bot_run(0, [Do.Walk(7, 5), Do.Whistle(0.1), Do.Wait(0.3), Do.Walk(15, 13), Do.Walk(22, 14)])
+    expect(w, .Won)
+}
+
+test "2: el suelo que no contesta" {
+    let w = bot_run(1, [Do.Walk(4, 2), Do.Throw(8, 2), Do.Wait(1.0), Do.Walk(10, 12), Do.Walk(27, 14)])
+    expect(w, .Won)
+}
+
+test "3: algo respira" {
+    let w = bot_run(2, [Do.Walk(9, 3), Do.Sneak(17, 3), Do.Walk(20, 3), Do.Sneak(24, 9), Do.Walk(3, 10), Do.Walk(12, 13), Do.Sneak(20, 13), Do.Walk(28, 13)])
+    expect(w, .Won)
+}
+
 test "4: hierba" {
-    let w = bot_run(3, [Do.Walk(8, 3), Do.Walk(8, 7), Do.Walk(12, 7), Do.Sneak(12, 9), Do.Walk(12, 10), Do.Walk(18, 11), Do.Sneak(18, 13), Do.Walk(18, 14), Do.Walk(29, 14)])
+    let w = bot_run(3, [Do.Walk(5, 5), Do.Sneak(8, 5), Do.Walk(8, 2), Do.Walk(20, 2), Do.Sneak(20, 5), Do.Walk(28, 3), Do.Walk(22, 5), Do.Sneak(20, 5), Do.Walk(20, 8), Do.Walk(12, 8), Do.Sneak(12, 10), Do.Walk(12, 11), Do.Walk(18, 12), Do.Sneak(18, 14), Do.Walk(18, 15), Do.Walk(29, 15)])
     expect(w, .Won)
 }
 
 test "5: chapa" {
-    let w = bot_run(4, [Do.Walk(4, 5), Do.Sneak(13, 5), Do.Throw(17, 12), Do.Wait(2.0), Do.Walk(15, 3), Do.Walk(28, 3), Do.Walk(28, 9), Do.Walk(24, 12), Do.Walk(26, 14)])
+    let w = bot_run(4, [Do.Walk(11, 6), Do.Throw(11, 1), Do.Wait(1.2), Do.Walk(28, 2), Do.Walk(28, 8), Do.Sneak(21, 9), Do.Sneak(20, 14), Do.Walk(3, 14)])
     expect(w, .Won)
 }
 
-test "6: charco" {
-    let w = bot_run(5, [Do.Walk(16, 2), Do.Sneak(16, 1), Do.Throw(18, 9), Do.Wait(1.5), Do.Sneak(26, 1), Do.Sneak(28, 4), Do.Walk(30, 4), Do.Walk(30, 13), Do.Sneak(5, 14)])
+test "6: la ronda" {
+    let w = bot_run(5, [Do.Wait(7.0), Do.Sneak(6, 5), Do.Wait(3.0), Do.Sneak(13, 3), Do.Wait(12.0), Do.Walk(29, 3), Do.Until(45.0), Do.Sneak(20, 12), Do.Until(61.3), Do.Walk(3, 11)])
     expect(w, .Won)
 }
 
 test "7: la campana" {
-    let w = bot_run(6, [Do.Sneak(4, 2), Do.Throw(13, 2), Do.Wait(1.0), Do.Walk(2, 8), Do.Sneak(8, 10), Do.Sneak(13, 12), Do.Walk(13, 14), Do.Walk(4, 15)])
+    let w = bot_run(6, [Do.Sneak(4, 2), Do.Throw(13, 2), Do.Wait(1.0), Do.Walk(2, 8), Do.Sneak(8, 10), Do.Sneak(13, 12), Do.Walk(26, 14), Do.Walk(28, 12), Do.Walk(4, 15)])
     expect(w, .Won)
 }
 
 test "8: el imitador" {
-    let w = bot_run(7, [Do.Sneak(8, 4), Do.Whistle(0.5), Do.Sneak(2, 4), Do.Wait(1.0), Do.Sneak(11, 7), Do.Sneak(11, 9), Do.Sneak(22, 12), Do.Walk(5, 14)])
+    let w = bot_run(7, [Do.Walk(10, 6), Do.Whistle(0.8), Do.Wait(1.8), Do.Walk(29, 2), Do.Walk(29, 11), Do.Walk(25, 12), Do.Walk(21, 13), Do.Sneak(11, 13), Do.Walk(5, 13)])
     expect(w, .Won)
 }
 
 test "9: cristal y sueño" {
-    let w = bot_run(8, [Do.Walk(7, 3), Do.Whistle(0.05), Do.Wait(0.3), Do.Walk(17, 2), Do.Throw(27, 3), Do.Wait(4.0), Do.Sneak(19, 8), Do.Sneak(23, 9), Do.Sneak(23, 13), Do.Whistle(0.05), Do.Wait(0.2), Do.Walk(28, 14)])
+    let w = bot_run(8, [Do.Walk(7, 3), Do.Whistle(0.05), Do.Wait(0.3), Do.Walk(17, 2), Do.Throw(27, 3), Do.Wait(4.0), Do.Sneak(19, 8), Do.Sneak(16, 8), Do.Sneak(16, 11), Do.Whistle(0.05), Do.Wait(0.2), Do.Walk(1, 8), Do.Wait(6.0), Do.Sneak(14, 11), Do.Whistle(0.05), Do.Wait(0.2), Do.Sneak(16, 12), Do.Sneak(23, 13), Do.Sneak(23, 13), Do.Whistle(0.05), Do.Wait(0.2), Do.Walk(28, 14)])
     expect(w, .Won)
 }
 
 test "10: el corazón del silencio" {
-    let w = bot_run(9, [Do.Walk(7, 3), Do.Sneak(8, 1), Do.Sneak(21, 1), Do.Sneak(20, 7), Do.Sneak(20, 10), Do.Throw(26, 11), Do.Wait(3.5), Do.Sneak(14, 11), Do.Sneak(10, 12), Do.Whistle(0.1), Do.Wait(0.3), Do.Walk(8, 13), Do.Walk(3, 14)])
+    let w = bot_run(9, [Do.Walk(7, 3), Do.Sneak(8, 1), Do.Sneak(18, 1), Do.Sneak(18, 5), Do.Sneak(26, 5), Do.Sneak(26, 4), Do.Whistle(0.05), Do.Wait(0.2), Do.Walk(29, 3), Do.Sneak(28, 3), Do.Wait(5.0), Do.Whistle(0.05), Do.Wait(0.2), Do.Sneak(26, 4), Do.Sneak(26, 5), Do.Sneak(19, 5), Do.Sneak(20, 7), Do.Sneak(20, 10), Do.Throw(26, 11), Do.Wait(3.5), Do.Sneak(14, 11), Do.Sneak(10, 12), Do.Whistle(0.1), Do.Wait(0.3), Do.Walk(8, 13), Do.Walk(3, 14)])
     expect(w, .Won)
+}
+
+test "las piedras al otro lado del vacío no cuentan: hay que avisar" {
+    let w = World.load(LEVELS[6])
+    w.stones = 0
+    assert !w.out_of_stones()
+    w.rocks = [center(COLS + 15)]
+    assert w.gated() && w.out_of_stones()
+}
+
+test "11: el teléfono" {
+    let w = bot_run(10, [Do.Walk(7, 6), Do.Whistle(0.9), Do.Wait(0.8), Do.Walk(29, 7), Do.Whistle(0.05), Do.Wait(0.2), Do.Walk(29, 10), Do.Walk(24, 10), Do.Whistle(0.4), Do.Wait(2.5), Do.Walk(3, 10), Do.Walk(3, 14)])
+    expect(w, .Won)
+}
+
+test "12: la llave dormida" {
+    let w = bot_run(11, [Do.Walk(4, 4), Do.Throw(13, 4), Do.Wait(4.0), Do.Walk(13, 8), Do.Throw(13, 14), Do.Walk(9, 8), Do.Wait(4.0), Do.Walk(13, 3), Do.Walk(23, 6), Do.Walk(25, 8), Do.Sneak(25, 13), Do.Walk(19, 13)])
+    expect(w, .Won)
+}
+
+test "13: una sola piedra" {
+    let w = bot_run(12, [Do.Walk(12, 10), Do.Throw(12, 4), Do.Wait(0.5), Do.Sneak(7, 11), Do.Wait(9.0), Do.Sneak(12, 6), Do.Walk(12, 9), Do.Sneak(21, 11), Do.Walk(23, 11), Do.Whistle(0.05), Do.Wait(0.3), Do.Walk(26, 11), Do.Throw(26, 7), Do.Wait(1.2), Do.Walk(29, 11), Do.Walk(29, 3), Do.Walk(24, 3), Do.Walk(19, 6)])
+    expect(w, .Won)
+}
+
+test "14: el eco traidor" {
+    let w = bot_run(13, [Do.Walk(10, 8), Do.Sneak(16, 8), Do.Whistle(0.05), Do.Sneak(16, 10), Do.Wait(2.0), Do.Walk(27, 8), Do.Walk(28, 3), Do.Walk(22, 13), Do.Sneak(8, 13), Do.Walk(3, 13)])
+    expect(w, .Won)
+}
+
+test "15: a oscuras" {
+    let w = bot_run(14, [Do.Walk(14, 3), Do.Walk(19, 3), Do.Sneak(22, 5), Do.Walk(25, 2), Do.Walk(26, 4), Do.Sneak(26, 9), Do.Walk(27, 14)])
+    expect(w, .Won)
+}
+
+test "16: la campana al final" {
+    let w = bot_run(15, [Do.Sneak(12, 8), Do.Walk(20, 8), Do.Throw(15, 8), Do.Walk(22, 10), Do.Wait(12.0), Do.Walk(26, 7), Do.Walk(28, 3), Do.Walk(26, 7), Do.Sneak(20, 8), Do.Throw(16, 4), Do.Walk(22, 10), Do.Wait(4.0), Do.Walk(30, 8)])
+    expect(w, .Won)
+}
+
+test "en las profundidades tampoco hay atajos: cada estorbo tapa el único paso" {
+    // El teléfono, dos veces; la llave dormida; el de la chapa; el del eco; el que duerme ante la última reja.
+    for q in [(11u64, 28u64, 6u64), (11, 12, 10), (12, 9, 8), (12, 13, 4), (13, 29, 6), (14, 18, 8), (16, 25, 8)] {
+        let w = World.load(LEVELS[q.0 - 1])
+        for d in mut w.doors { d.open = 100.0 }
+        assert both_ends(w)
+        w.tiles[q.2 * COLS + q.1] = .Wall
+        assert !both_ends(w)
+    }
+    for n in [13u64, 14, 16] { assert !both_ends(World.load(LEVELS[n - 1])) }
+}
+
+test "la piedra rebota en la campana: desde lejos se pierde, desde la repisa vuelve" {
+    let far = World.load(LEVELS[12])
+    let at = center(4 * COLS + 4)
+    far.x = at.x
+    far.y = at.y
+    far.step(Input { aim: true, mx: 250.0, my: 90.0 })
+    bot_wait(mut far, 2.0)
+    assert !far.gated() && far.out_of_stones()
+    let near = World.load(LEVELS[12])
+    let ledge = center(9 * COLS + 12)
+    near.x = ledge.x
+    near.y = ledge.y
+    near.step(Input { aim: true, mx: 250.0, my: 90.0 })
+    bot_wait(mut near, 2.0)
+    assert !near.gated() && !near.out_of_stones()
 }

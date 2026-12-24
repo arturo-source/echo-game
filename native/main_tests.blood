@@ -31,7 +31,33 @@ test "perder el foco suelta los mandos" {
 
 test "un guardado ilegible vale cero" {
     assert parse_save("262154\n") == 262154
+    // Todo lo que puede llegar a guardarse.
+    assert parse_save("33554431") == 33554431
     assert parse_save("hola") == 0
     assert parse_save("") == 0
     assert parse_save("99999999999999999999") == 0
+}
+
+fn pad(kind: u32, which: u32, value: u32) -> [u32; 32] {
+    let e: [u32; 32] = [0u32; 32]
+    e[0] = kind
+    e[3] = which
+    e[4] = value
+    e
+}
+
+test "el mando: botones, palancas y desenchufarlo" {
+    let c = Controls.new()
+    c.take(pad(0x651, 0 | 256, 0))
+    c.take(pad(0x652, 0, 0))
+    assert c.bits() == 32u32 | 256u32 | PAD
+    c.tapped = 0
+    assert c.bits() == PAD
+    c.take(pad(0x650, 0, 32769))
+    c.take(pad(0x650, 5, 32767))
+    assert c.hand().lx == 0.0 - 1.0 && c.bits() == 64u32 | PAD
+    c.take(pad(0x654, 0, 0))
+    assert c.hand().lx == 0.0 && c.bits() == PAD
+    c.take(key(0x300, 26))
+    assert c.bits() == 1
 }

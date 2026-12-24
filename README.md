@@ -5,13 +5,13 @@
 A 2D stealth puzzle game played in the dark, where you only see what makes a sound.
 Written in [Blood](https://github.com/anomalyco/blood); runs as a native program or in the browser.
 
-**[Play it in the browser](https://arturo-source.github.io/echo-game/)** (you need a keyboard) or get it from
+**[Play it in the browser](https://arturo-source.github.io/echo-game/)** (with a keyboard or a gamepad) or get it from
 **[Releases](https://github.com/arturo-source/echo-game/releases/latest)**:
 
 - `echo.html`: the whole game in one file. Open it in a browser; it needs no server.
 - `echo-linux-x86_64.tar.gz`: the native program for Linux. It needs SDL2 (`sudo apt install libsdl2-2.0-0`).
 
-![A whistle lights up a cave, with monsters in red and the exit in green](assets/screenshot.png)
+![A stone rings the bell: the gate opens, and the lost voice and the locked exit come into view](assets/screenshot.png)
 
 The game starts in English; press **L** for Spanish, where it is called *Eco*. It remembers your choice.
 
@@ -21,31 +21,42 @@ Every noise sends out a wave that lights up what it touches. The monsters are bl
 with that same wave: **if your light touches them, they heard you.** One distance field drives both
 the picture and the hearing, so what you see is exactly what they can hear.
 
-| Control | Action |
-|---|---|
-| WASD / arrows | Walk |
-| Shift | Tiptoe: barely heard, barely seeing |
-| Space (hold) | Whistle; the longer you hold, the further it carries |
-| Click (hold to aim, release to throw) | Throw a stone |
-| E (hold) | Throw the way you face, without a mouse |
-| R / Esc / N | Restart / back to the title / mute |
-| L | Change language |
-| F11 | Full screen (native only) |
+Each level hides a **lost voice**, a pink speech bubble that tells a piece of the story. The exit stays
+locked until you pick it up, and once you have it, dying does not take it away. The title screen shows
+which voices you have found, and lets you read them again.
 
-**Floors.** Grass muffles steps and dries your feet, sheet metal booms, water splashes and leaves you
-dripping, and the abyss returns neither the noise nor the stone.
+The first ten levels each teach one thing, with a card at the start. Then come **the depths**: six harder
+levels with nothing new and nothing explained, where everything you know has to work together.
+
+| Keyboard and mouse | Gamepad | Action |
+|---|---|---|
+| WASD / arrows | Left stick / D-pad | Walk |
+| Shift | Tilt the stick gently, or LT / LB / B | Tiptoe: barely heard, barely seeing |
+| Space (hold) | A (hold) | Whistle; the longer you hold, the further it carries |
+| Click (hold to aim, release to throw) | RT / RB / X, aiming with the right stick | Throw a stone |
+| E (hold) | The same, without the right stick | Throw the way you face |
+| H | Start | Show the level's card again |
+| R / Esc / N | Y / Select / R3 | Restart / back to the title / mute |
+| L | Y on the title | Change language |
+| F11 | | Full screen (native only) |
+
+In the browser, sound only starts after a click or a key press; a gamepad button does not count.
+
+**Floors.** Grass muffles steps, sheet metal booms, and the abyss returns neither the noise nor the
+stone.
 
 **Who is down there.** The *listener* goes to where the noise was. The *sleeper* ignores footsteps, but
 a loud noise launches it at the source, where it falls asleep again. The *mimic* repeats what it hears
-a second later, from where it stands. *Crystal* gives way for a few seconds if you shout up close.
+a second later, from where it stands, and other mimics repeat it in turn.
 
-Each of the ten levels hides a lost voice. Finding them all changes the ending.
+**What shuts the way.** *Crystal* gives way for a few seconds if you whistle up close. *Gates* open for
+good when the bell rings, and only a stone reaches the bell. The stone bounces back towards you.
 
 ## Development
 
 ```sh
 . ./env.sh        # finds Blood, LLVM and SDL2, including copies in your home directory
-blood test        # includes a bot that beats all ten levels
+blood test        # includes a bot that beats all sixteen levels
 blood lint
 ./build.sh        # writes dist/echo.html
 ./build-native.sh # writes dist/echo
@@ -58,11 +69,12 @@ uses the system SDL2 (`libsdl2-2.0-0`) and has only been tested on Linux x86-64.
 | File | Contents |
 |---|---|
 | `src/tuning.blood` | The rules as numbers: speeds and reaches |
-| `src/levels.blood` | The maps, drawn in characters, and their legend |
+| `src/levels.blood` | The maps, drawn in characters, their legend and the story |
+| `src/things.blood` | What each thing is called and does, for the cards |
 | `src/lang.blood` | Languages; every text carries both versions together |
 | `src/field.blood` | Sound propagation (eikonal equation by fast marching) |
 | `src/world.blood` | The simulation: player, stones, waves and monsters |
-| `src/render.blood`, `src/font.blood` | Software rendering at 640x360 and the bitmap font |
+| `src/render.blood`, `src/sprites.blood`, `src/font.blood` | Software rendering at 640x360, the drawings and the bitmap font |
 | `src/audio.blood` | Synthesis of every sound, and the reverb |
 | `src/game.blood`, `src/root.blood` | Screens, progress and the browser boundary |
 | `web/` | Browser host: canvas, speaker and controls |

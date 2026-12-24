@@ -18,6 +18,7 @@ extern service Sdl {
     fn present(renderer: u64) = "SDL_RenderPresent"
     fn system_cursor(id: i32) -> u64 = "SDL_CreateSystemCursor"
     fn set_cursor(cursor: u64) = "SDL_SetCursor"
+    fn open_pad(index: i32) -> u64 = "SDL_GameControllerOpen"
     fn poll(@ptr mut event: [u32]) -> i32 = "SDL_PollEvent"
     fn open_audio(device: u64, capture: i32, want: AudioSpec, got: u64, changes: i32) -> u32 = "SDL_OpenAudioDevice"
     fn pause_audio(device: u32, on: i32) = "SDL_PauseAudioDevice"
@@ -67,14 +68,46 @@ pub fn key_bit(scancode: u32) -> u32 {
         21 => 1024
         17 => 2048
         15 => 4096
+        11 => 16384
         68 => FULLSCREEN
         _ => 0
     }
 }
 
+const PAD: u32 = 8192
+
+/// Los botones de un mando de SDL (A, B, X, Y, SELECT, guía, START, L3, R3, LB, RB y la cruceta).
+pub fn button_bit(button: u32) -> u32 {
+    match button {
+        0 => 32u32 | 256u32
+        1 | 9 => 16
+        2 | 10 => 64
+        3 => 1024
+        4 => BACK
+        6 => 16384
+        8 => 2048
+        11 => 1
+        12 => 2
+        13 => 4
+        14 => 8
+        _ => 0
+    }
+}
+
+/// Recorrido de una palanca o un gatillo, de -1 a 1; viaja en los 16 bits bajos.
+fn travel(word: u32) -> f32 {
+    let v = (word & 65535u32).to_f32()
+    (if v > 32767.0 { v - 65536.0 } else { v }) / 32767.0
+}
+
 pub struct Controls {
     pub keys: [bool; 256]
     pub mouse: bool = false
+    pub buttons: [bool; 32]
+    /// Palancas izquierda y derecha, y los dos gatillos.
+    pub axes: [f32; 6]
+    /// Si lo último que se ha tocado es un mando.
+    pub pad: bool = false
     /// Pulsaciones más cortas que un fotograma, para que no se pierdan.
     pub tapped: u32 = 0
     pub mx: f32 = 320.0
@@ -82,12 +115,20 @@ pub struct Controls {
     pub quit: bool = false
 }
 
-pub fn Controls.new() -> Controls { Controls { keys: [false; 256] } }
+pub fn Controls.new() -> Controls { Controls { keys: [false; 256], buttons: [false; 32], axes: [0.0f32; 6] } }
 
 pub fn Controls.bits(c: Controls) -> u32 {
     let bits = c.tapped | (if c.mouse { MOUSE } else { 0u32 })
     for k in 0..256u64 { if c.keys[k] { bits |= key_bit(k.to_u32()) } }
+    for b in 0..32u64 { if c.buttons[b] { bits |= button_bit(b.to_u32()) } }
+    if c.axes[4] > 0.4 { bits |= 16u32 }
+    if c.axes[5] > 0.4 { bits |= 64u32 }
+    if c.pad { bits |= PAD }
     bits
+}
+
+pub fn Controls.hand(c: Controls) -> echo.Hand {
+    echo.Hand { mx: c.mx, my: c.my, lx: c.axes[0], ly: c.axes[1], rx: c.axes[2], ry: c.axes[3] }
 }
 
 /// Lee un `SDL_Event` por sus palabras de 32 bits.
@@ -98,9 +139,11 @@ pub fn Controls.take(mut c: Controls, e: [u32]) {
         0x200 => if e[3] & 255u32 == 13 {
             c.keys = [false; 256]
             c.mouse = false
+            c.let_go()
         }
         0x300 => {
             let k = e[4].to_u64()
+            c.pad = false
             if k < 256 {
                 if !c.keys[k] { c.tapped |= key_bit(e[4]) }
                 c.keys[k] = true
@@ -113,12 +156,35 @@ pub fn Controls.take(mut c: Controls, e: [u32]) {
         }
         0x401 | 0x402 => if e[4] & 255u32 == 1 {
             c.mouse = e[0] == 0x401
+            c.pad = false
             if c.mouse { c.tapped |= MOUSE }
             c.mx = e[5].to_i32().to_f32()
             c.my = e[6].to_i32().to_f32()
         }
+        0x650 => {
+            let axis = (e[3] & 255u32).to_u64()
+            if axis < 6 {
+                c.axes[axis] = travel(e[4])
+                if c.axes[axis].abs() > 0.4 { c.pad = true }
+            }
+        }
+        0x651 | 0x652 => {
+            let b = (e[3] & 255u32).to_u64()
+            if b < 32 {
+                c.buttons[b] = e[0] == 0x651
+                c.pad = true
+                if c.buttons[b] { c.tapped |= button_bit(b.to_u32()) }
+            }
+        }
+        // Un mando desenchufado no se queda andando solo.
+        0x654 => c.let_go()
         _ => ()
     }
+}
+
+fn Controls.let_go(mut c: Controls) {
+    c.buttons = [false; 32]
+    c.axes = [0.0f32; 6]
 }
 
 /// Dónde vive el progreso: la carpeta de datos del usuario.
@@ -180,6 +246,8 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
             std.sys.Stdio.eprintln("echo: SDL could not create a window")
             return 1
         }
+        // Sin mandos también se puede jugar.
+        let _ = Sdl.init(0x2000)
         let _ = Sdl.logical_size(renderer, 640, 360)
         let _ = Sdl.draw_color(renderer, 3, 4, 8, 255)
         // ABGR8888: los mismos bytes RGBA que pinta el juego. Acceso de escritura continua.
@@ -198,7 +266,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         let debt: f64 = 0.0
         let full = false
         while !controls.quit {
-            while Sdl.poll(mut event) != 0 { controls.take(event) }
+            while Sdl.poll(mut event) != 0 {
+                // Mando recién enchufado, o ya puesto al arrancar.
+                if event[0] == 0x653 { let _ = Sdl.open_pad(event[2].to_i32()) }
+                controls.take(event)
+            }
             let now = Sdl.counter()
             debt = (debt + (now - last).to_f64() / ticks).min(0.1)
             last = now
@@ -216,7 +288,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
                 // En la portada, Escape cierra el juego.
                 if game.screen == .Title && controls.tapped & BACK != 0 { controls.quit = true }
                 controls.tapped = 0
-                game.step(bits & 0x7fffffffu32, controls.mx, controls.my)
+                game.step(bits & 0x7fffffffu32, controls.hand())
                 debt -= 1.0 / 60.0
             }
             game.paint(mut pixels)

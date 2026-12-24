@@ -65,10 +65,6 @@ fn paint_floor(t: Tile, x: u64, y: u64) -> Rgb {
             let tread = (lx + ly) % 7 == 0 && lx > 4 && lx < 16 && ly > 4 && ly < 16
             if tread { Rgb { r: 0.33, g: 0.38, b: 0.47 } } else { Rgb { r: 0.17, g: 0.2, b: 0.26 } }
         }
-        .Water => {
-            let wave = ((x.to_f32() * 0.22 + (y / 5).to_f32() * 2.1).sin() * 1.6 + 2.5).to_u64()
-            if y % 5 == wave { Rgb { r: 0.16, g: 0.42, b: 0.62 } } else { Rgb { r: 0.03, g: 0.1, b: 0.2 } }
-        }
         .Abyss => if n > 0.994 { Rgb { r: 0.3, g: 0.22, b: 0.45 } } else { Rgb { r: 0.0, g: 0.0, b: 0.0 } }
         _ => {
             let slab = lx == 0 || ly == 0
@@ -105,7 +101,7 @@ pub fn bake(w: World, mut albedo: [u32]) {
                 .Wall => {
                     let e = edge(w, x, y) { t => t != .Wall }
                     let v = if e <= 2.0 { 1.0f32 } else { (0.62 - e * 0.065).max(0.05) * (0.75 + 0.5 * speck(x / 2, y / 2)) }
-                    Rgb { r: v * 0.86, g: v * 0.93, b: v }
+                    if w.deep { Rgb { r: v * 0.86, g: v * 0.7, b: v } } else { Rgb { r: v * 0.86, g: v * 0.93, b: v } }
                 }
                 .Crystal => {
                     let lx = x % 20
@@ -118,6 +114,15 @@ pub fn bake(w: World, mut albedo: [u32]) {
                         let rim = lx < 1 || ly < 1 || lx > 18 || ly > 18
                         if rim || facet { Rgb { r: 0.6, g: 1.0, b: 0.98 } } else { Rgb { r: 0.14, g: 0.42, b: 0.46 } }
                     }
+                }
+                .Gate => {
+                    // Barrotes; abierta, solo quedan los topes.
+                    let lx = x % 20
+                    let ly = y % 20
+                    let bar = lx % 5 == 2 || lx % 5 == 3
+                    let rail = ly == 3 || ly == 4 || ly == 15 || ly == 16
+                    let stub = ly < 3 || ly > 16
+                    if (w.door_open(i) && bar && stub) || (!w.door_open(i) && (bar || rail)) { Rgb { r: 0.95, g: 0.78, b: 0.42 } } else { Rgb { r: 0.06, g: 0.06, b: 0.08 } }
                 }
                 .Abyss => {
                     let e = edge(w, x, y) { t => t != .Abyss && t != .Wall }
@@ -233,24 +238,30 @@ fn World.lit(w: World, x: f32, y: f32) -> f32 {
 fn paint_foe(mut px: [u32], w: World, f: Foe, k: u64) {
     let sight = if w.status == .Caught { 1.0f32 } else { (w.lit(f.x, f.y) * 1.25).min(1.0) }
     if sight < 0.02 { return }
-    let t = w.time + w.over
-    let awake = f.mood is .Startled | .Hunting
-    let size: f32 = match f.kind { .Sleeper => 9.0, .Mimic => 6.0, .Listener => 7.6 }
-    let spikes: f32 = match f.kind { .Sleeper => 5.0, .Mimic => 3.0, .Listener => 7.0 }
-    let bristle: f32 = match f.mood { .Startled => 4.6, .Hunting => 3.6, .Searching => 2.6, _ => if f.kind == .Mimic { 1.2 } else { 1.5 } }
+    if f.kind == .Mimic { paint_parrot(mut px, f.x, f.y, 1, sight) } else { paint_beast(mut px, f.x, f.y, f.kind, f.mood, w.time + w.over, k, 1.0, sight) }
+}
+
+/// Un bicho con púas; el que duerme echa zetas.
+pub fn paint_beast(mut px: [u32], x: f32, y: f32, kind: FoeKind, mood: Mood, t: f32, k: u64, scale: f32, sight: f32) {
+    let awake = mood is .Startled | .Hunting
+    let size: f32 = match kind { .Sleeper => 9.0, .Mimic => 6.0, .Listener => 7.6 }
+    let spikes: f32 = match kind { .Sleeper => 5.0, .Mimic => 3.0, .Listener => 7.0 }
+    let bristle: f32 = match mood { .Startled => 4.6, .Hunting => 3.6, .Searching => 2.6, _ => if kind == .Mimic { 1.2 } else { 1.5 } }
     let spin = t * (if awake { 7.0f32 } else { 0.9f32 }) + k.to_f32() * 1.7
-    let ink: Rgb = match f.kind {
+    let ink: Rgb = match kind {
         .Mimic => Rgb { r: 0.72, g: 0.45, b: 1.0 }
-        .Sleeper => if f.mood == .Calm { Rgb { r: 0.62, g: 0.34, b: 0.3 } } else { Rgb { r: 1.0, g: 0.3, b: 0.12 } }
+        .Sleeper => if mood == .Calm { Rgb { r: 0.62, g: 0.34, b: 0.3 } } else { Rgb { r: 1.0, g: 0.3, b: 0.12 } }
         .Listener => if awake { Rgb { r: 1.0, g: 0.22, b: 0.16 } } else { Rgb { r: 0.86, g: 0.26, b: 0.24 } }
     }
     let swell = size + (t * 2.0 + k.to_f32()).sin() * 0.6
-    let x0 = (f.x - 15.0).max(0.0).to_u64()
-    let y0 = (f.y - 15.0).max(0.0).to_u64()
-    for j in y0..y0 + 31 {
-        for i in x0..x0 + 31 {
-            let dx = i.to_f32() + 0.5 - f.x
-            let dy = j.to_f32() + 0.5 - f.y
+    let span = 15.0 * scale
+    let x0 = (x - span).max(0.0).to_u64()
+    let y0 = (y - span).max(0.0).to_u64()
+    let n = (span * 2.0).to_u64() + 1
+    for j in y0..y0 + n {
+        for i in x0..x0 + n {
+            let dx = (i.to_f32() + 0.5 - x) / scale
+            let dy = (j.to_f32() + 0.5 - y) / scale
             let d = (dx * dx + dy * dy).sqrt()
             if d > 15.0 { continue }
             let a = std.f32.atan2(dy, dx)
@@ -258,9 +269,49 @@ fn paint_foe(mut px: [u32], w: World, f: Foe, k: u64) {
             if d > rim { continue }
             // Cuerpo negro con el filo encendido; en medio, un oído abierto.
             let shell = (1.0 - (rim - d) * 0.3).clamp(0.0, 1.0)
-            let ear = (1.0 - (d - 2.2).abs()).clamp(0.0, 1.0) * (if f.kind == .Sleeper && f.mood == .Calm { 0.3f32 } else { 0.8f32 })
+            let ear = (1.0 - (d - 2.2).abs()).clamp(0.0, 1.0) * (if kind == .Sleeper && mood == .Calm { 0.3f32 } else { 0.8f32 })
             let v = shell.max(ear)
             blend(mut px, i, j, Rgb { r: ink.r * v + 0.03, g: ink.g * v, b: ink.b * v + 0.02 }, sight)
+        }
+    }
+    if kind == .Sleeper && mood == .Calm {
+        for z in 0..2u64 {
+            let rise = (t * 0.5 + z.to_f32() * 0.5).fract()
+            draw_text(mut px, "z", (x + (8.0 + rise * 6.0) * scale).to_u64(), (y - (8.0 + rise * 10.0) * scale).max(0.0).to_u64(), 1, Rgb { r: 1.0, g: 0.8, b: 0.75 }, sight * (1.0 - rise))
+        }
+    }
+}
+
+pub fn paint_bell(mut px: [u32], x: f32, y: f32, scale: u64, sway: f32, alpha: f32) {
+    let size = scale.to_f32()
+    for j in 0..13 * scale {
+        let h = (j / scale).to_f32()
+        let half = if h < 1.0 { 1.5f32 } else if h > 10.0 { 8.0f32 } else { 3.2 + h * h * 0.035 }
+        for i in 0..17 * scale {
+            let dx = (i / scale).to_f32() - 8.0
+            if dx.abs() > half { continue }
+            let shade = 1.0 - (dx + 2.5).abs() / 14.0
+            let at = x + i.to_f32() - 8.0 * size + sway * h / 12.0
+            blend(mut px, at.max(0.0).to_u64(), (y - 7.0 * size + j.to_f32()).max(0.0).to_u64(), Rgb { r: shade, g: 0.8 * shade, b: 0.36 * shade }, alpha)
+        }
+    }
+    disc(mut px, x + sway, y + 6.5 * size, 1.8 * size, Rgb { r: 0.75, g: 0.5, b: 0.2 }, alpha)
+}
+
+/// Una muestra de suelo, para la ficha.
+pub fn paint_swatch(mut px: [u32], t: Tile, x: u64, y: u64) {
+    for j in 0..40u64 {
+        for i in 0..40u64 {
+            let c = match t {
+                .Crystal => {
+                    let facet = (i / 2 + j / 2 * 2) % 9 < 2 || (i / 2 * 2 + 40 - j / 2) % 11 == 0
+                    let rim = i < 2 || j < 2 || i > 37 || j > 37
+                    if rim || facet { Rgb { r: 0.6, g: 1.0, b: 0.98 } } else { Rgb { r: 0.14, g: 0.42, b: 0.46 } }
+                }
+                .Abyss => if i < 3 || j < 3 || i > 36 || j > 36 { Rgb { r: 0.5, g: 0.28, b: 0.62 } } else { paint_floor(t, i, j) }
+                _ => paint_floor(t, i, j)
+            }
+            blend(mut px, x + i, y + j, c, 1.0)
         }
     }
 }
@@ -273,18 +324,9 @@ pub fn paint_world(mut px: [u32], w: World, albedo: [u32]) {
     if w.ghost { return }
     let t = w.time + w.over
 
-    let pulse = 0.5 + 0.5 * (t * 2.8).sin()
-    let door = w.lit(w.exit.x, w.exit.y)
-    disc(mut px, w.exit.x, w.exit.y, 6.5, Rgb { r: 0.2, g: 1.0, b: 0.55 }, door * (0.35 + 0.3 * pulse))
-    hoop(mut px, w.exit.x, w.exit.y, 8.0, Rgb { r: 0.4, g: 1.0, b: 0.7 }, door)
-
+    paint_door(mut px, w.exit.x, w.exit.y, 1, w.exit_open(), w.lit(w.exit.x, w.exit.y))
     if w.voice is .Some(v) {
-        let l = w.lit(v.x, v.y)
-        for k in 0..3u64 {
-            let a = t * 1.7 + k.to_f32() * 2.094
-            disc(mut px, v.x + a.cos() * 4.5, v.y + a.sin() * 4.5, 1.6, Rgb { r: 1.0, g: 0.75, b: 0.92 }, l)
-        }
-        disc(mut px, v.x, v.y, 1.8, Rgb { r: 1.0, g: 1.0, b: 1.0 }, l)
+        sprite(mut px, BUBBLE, v.x, v.y + (t * 2.6).sin() * 1.5, 1, false, (w.lit(v.x, v.y) * 1.3).min(1.0))
     }
     for r in w.rocks {
         let l = (w.lit(r.x, r.y) * 1.3).min(1.0)
@@ -293,18 +335,7 @@ pub fn paint_world(mut px: [u32], w: World, albedo: [u32]) {
     }
     for b in w.bells {
         let l = w.lit(b.x, b.y)
-        let sway = (t * 22.0).sin() * b.ring * 1.3
-        for j in 0..13u64 {
-            let h = j.to_f32()
-            let half = if j == 0 { 1.5f32 } else if j > 10 { 8.0f32 } else { 3.2 + h * h * 0.035 }
-            for i in 0..17u64 {
-                let dx = i.to_f32() - 8.0
-                if dx.abs() > half { continue }
-                let shade = 1.0 - (dx + 2.5).abs() / 14.0
-                let at = b.x + dx + sway * h / 12.0
-                blend(mut px, at.max(0.0).to_u64(), (b.y - 7.0 + h).max(0.0).to_u64(), Rgb { r: shade, g: 0.8 * shade, b: 0.36 * shade }, l)
-            }
-        }
+        paint_bell(mut px, b.x, b.y, 1, (t * 22.0).sin() * b.ring * 1.3, l)
     }
     for k in 0..w.foes.len() { paint_foe(mut px, w, w.foes[k], k) }
 
@@ -339,9 +370,7 @@ fn paint_player(mut px: [u32], w: World, t: f32) {
             glow(mut px, i, j, Rgb { r: 0.3, g: 0.5, b: 0.6 }, 0.2 * (1.0 - d / halo).max(0.0) * shrink)
         }
     }
-    let ink = if w.wet > 0.0 { Rgb { r: 0.55, g: 0.8, b: 1.0 } } else { Rgb { r: 0.93, g: 0.98, b: 1.0 } }
-    disc(mut px, w.x, w.y, 4.6 * shrink, ink, 1.0)
-    disc(mut px, w.x + w.face_x * 1.8, w.y + w.face_y * 1.8, 1.7 * shrink, Rgb { r: 0.05, g: 0.08, b: 0.14 }, 1.0)
+    paint_eye(mut px, w.x, w.y, shrink, Spot { x: w.face_x, y: w.face_y }, 1.0)
     if w.charge > 0.0 {
         let reach = WHISTLE_MIN + (WHISTLE_MAX - WHISTLE_MIN) * w.charge
         hoop(mut px, w.x, w.y, 7.0 + w.charge * 5.0, Rgb { r: 0.72, g: 0.92, b: 1.0 }, 0.8)
