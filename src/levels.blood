@@ -172,8 +172,8 @@ pub const LEVELS: [Level; 16] = [
             es: "Irá al lugar del ruido, no a ti."
         }
         voice: Text {
-            en: "«They breathe when you breathe, so you won't notice.»"
-            es: "«Respiran a la vez que tú para que no los notes.»"
+            en: "«They breathe when you breathe. It feels like someone else is there.»"
+            es: "«Respiran a la vez que tú. Así parece que hay alguien más.»"
         }
         stones: 0
         things: [.Listener, .Nothing, .Nothing, .Nothing]
@@ -328,8 +328,8 @@ pub const LEVELS: [Level; 16] = [
             es: "Mientras están allí arriba, no están aquí abajo."
         }
         voice: Text {
-            en: "«We rang it to come home. Now they ring it for dinner.»"
-            es: "«La tocábamos para volver a casa. Ahora la tocan para cenar.»"
+            en: "«We rang it to come home. That is why they still come.»"
+            es: "«La tocábamos para volver a casa. Por eso aún acuden.»"
         }
         stones: 2
         things: [.Bell, .Nothing, .Nothing, .Nothing]
@@ -590,8 +590,8 @@ pub const LEVELS: [Level; 16] = [
             es: "Dice todo lo que tú digas."
         }
         voice: Text {
-            en: "«Down here everything you say comes back. Even what you keep quiet.»"
-            es: "«Aquí abajo todo lo que dices vuelve. Hasta lo que callas.»"
+            en: "«We thought they were hunting us. They only wanted to answer.»"
+            es: "«Creíamos que nos perseguían. Solo querían contestar.»"
         }
         stones: 0
         things: [.Nothing, .Nothing, .Nothing, .Nothing]
@@ -662,8 +662,8 @@ pub const LEVELS: [Level; 16] = [
             es: "Primero, el camino. Después, el ruido."
         }
         voice: Text {
-            en: "«This voice is yours. Go home, and ring the bell.»"
-            es: "«Esta voz es la tuya. Vuelve a casa y toca la campana.»"
+            en: "«The whistle was what was left of your voice. Go home, and ring the bell.»"
+            es: "«El silbido era lo que quedaba de tu voz. Vuelve a casa y toca la campana.»"
         }
         stones: 3
         things: [.Nothing, .Nothing, .Nothing, .Nothing]
