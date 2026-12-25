@@ -25,13 +25,13 @@ Each level hides a **lost voice**, a pink speech bubble that tells a piece of th
 locked until you pick it up, and once you have it, dying does not take it away. The title screen shows
 which voices you have found, and lets you read them again.
 
-The first ten levels each teach one thing, with a card at the start. Then come **the depths**: six harder
+The first nine levels each teach something, with a card at the start, and the tenth puts it all together. Then come **the depths**: six harder
 levels with nothing new and nothing explained, where everything you know has to work together.
 
 | Keyboard and mouse | Gamepad | Action |
 |---|---|---|
 | WASD / arrows | Left stick / D-pad | Walk |
-| Shift | Tilt the stick gently, or LT / LB / B | Tiptoe: barely heard, barely seeing |
+| Shift | Tilt the stick gently, or LT / LB / B | Sneak: barely heard, barely seeing |
 | Space (hold) | A (hold) | Whistle; the longer you hold, the further it carries |
 | Click (hold to aim, release to throw) | RT / RB / X, aiming with the right stick | Throw a stone |
 | E (hold) | The same, without the right stick | Throw the way you face |

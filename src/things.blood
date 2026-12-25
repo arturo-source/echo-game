@@ -47,7 +47,7 @@ pub fn Thing.entry(t: Thing) -> Entry {
         .Listener => Entry {
             name: Text { en: "Listener", es: "Oyente" }
             what: Text { en: "It is blind. If your wave touches it, it comes for the noise.", es: "Es ciego. Si tu onda lo toca, irá a por el ruido." }
-            how: Text { en: "<sneak-do> to tiptoe: your wave is much smaller.", es: "<sneak-do> para ir de puntillas: tu onda es mucho menor." }
+            how: Text { en: "<sneak-do> to sneak: your wave is much smaller.", es: "<sneak-do> para ir con sigilo: tu onda es mucho menor." }
         }
         .Grass => Entry {
             name: Text { en: "Grass", es: "Hierba" }
@@ -56,7 +56,7 @@ pub fn Thing.entry(t: Thing) -> Entry {
         }
         .Metal => Entry {
             name: Text { en: "Sheet metal", es: "Chapa" }
-            what: Text { en: "It booms: under your feet it gives you away from afar.", es: "Retumba: bajo tus pies te delata desde lejos." }
+            what: Text { en: "It booms: cross it and they hear you from afar.", es: "Retumba: si pasas por encima, te delata desde lejos." }
             how: Text { en: "Under a stone, it calls them somewhere else.", es: "Bajo una piedra, los llama a otro sitio." }
         }
         .Patrol => Entry {

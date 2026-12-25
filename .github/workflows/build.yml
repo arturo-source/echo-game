@@ -57,6 +57,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           name: echo
@@ -70,7 +72,10 @@ jobs:
           --repo "$GITHUB_REPOSITORY" --title "Echo $GITHUB_REF_NAME" --generate-notes
 
       - name: Prepare the web page
-        run: mkdir site && cp release/echo.html site/index.html
+        run: |
+          mkdir site
+          cp release/echo.html site/index.html
+          cp assets/cover.png site/
 
       # Served at https://arturo-source.github.io/echo-game/ once Pages is set to the gh-pages branch.
       - uses: peaceiris/actions-gh-pages@v4

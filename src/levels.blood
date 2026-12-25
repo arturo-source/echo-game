@@ -164,8 +164,8 @@ pub const LEVELS: [Level; 16] = [
             es: "Algo respira"
         }
         hint: Text {
-            en: "Tiptoe with <sneak> when you see it breathe. Never let your wave touch it."
-            es: "Ve de puntillas con <sneak> cuando lo veas respirar. Que tu onda no lo toque."
+            en: "Sneak with <sneak> when you see it breathe. Never let your wave touch it."
+            es: "Muévete con sigilo (<sneak>) cuando lo veas respirar. Que tu onda no lo toque."
         }
         hint2: Text {
             en: "It goes to the noise, not to you."
@@ -449,7 +449,7 @@ pub const LEVELS: [Level; 16] = [
             es: "«Si alguien oye esto: contesta. Lo que sea. Contesta.»"
         }
         stones: 3
-        things: [.Voice, .Exit, .Nothing, .Nothing]
+        things: [.Nothing, .Nothing, .Nothing, .Nothing]
         map: [
             "################################",
             "#@..####......=======......#####",

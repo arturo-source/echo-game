@@ -114,7 +114,7 @@ test "la portada dice Echo en inglés y Eco en español" {
     assert g.screen == .Play && g.world.tiles[last_letter] == level
 }
 
-test "la palanca del mando: poco inclinada va de puntillas, a tope anda, y la derecha apunta" {
+test "la palanca del mando: poco inclinada va con sigilo, a tope anda, y la derecha apunta" {
     let g = Game.new(10)
     g.enter(1)
     let x = g.world.x

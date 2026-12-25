@@ -87,10 +87,17 @@
   const BUTTONS = [32 | 256, 16, 64, 1024, 16, 64, 16, 64, 512, 16384, 0, 2048, 1, 2, 4, 8]
   const sticks = [0, 0, 0, 0]
   const notice = document.getElementById('notice')
+  // Una página puede prohibir los mandos con su «permissions policy»; entonces preguntar por ellos lanza
+  // una excepción. Se juega sin mando y no se vuelve a preguntar.
+  let padsBlocked = false
+  function connectedPads() {
+    if (padsBlocked) return []
+    try { return navigator.getGamepads?.() ?? [] } catch { padsBlocked = true; return [] }
+  }
   function readPads() {
     let bits = 0
     sticks.fill(0)
-    for (const pad of navigator.getGamepads?.() ?? []) {
+    for (const pad of connectedPads()) {
       if (!pad || !pad.connected) continue
       pad.buttons.forEach((b, i) => { if (b.pressed || b.value > 0.4) bits |= BUTTONS[i] ?? 0 })
       for (let i = 0; i < 4; i++) {
