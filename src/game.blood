@@ -73,6 +73,8 @@ pub struct Game {
     tip_age: f32
     /// Segundos desde que se recogió la voz.
     quote_age: f32
+    /// En la bajada, segundos desde el silbido; negativo mientras no se ha silbado.
+    called: f32
 }
 
 /// `save` empaqueta el progreso: niveles abiertos en los 8 bits bajos, las diez primeras voces en
@@ -86,7 +88,7 @@ pub fn Game.new(save: u32) -> Game {
     let g = Game {
         screen: .Title, level: 0, unlocked: umax(umin(unlocked, LEVEL_COUNT), 1), voices, deaths: 0
         lang, world: World.load(title_map(lang)), synth: Synth.new(), albedo: Vec.filled(VIEW_W * VIEW_H, 0u32), painted: 0
-        held: 0, t: 0.0, beat: 0.4, turn: 0, armed: false, breath: false, pad: false, tip: "", tip_age: 0.0, quote_age: 0.0
+        held: 0, t: 0.0, beat: 0.4, turn: 0, armed: false, breath: false, pad: false, tip: "", tip_age: 0.0, quote_age: 0.0, called: -1.0
     }
     g.to_title()
     g
@@ -195,23 +197,52 @@ pub fn Game.step(mut g: Game, keys: u32, hand: Hand) {
                 g.to_title()
             }
         }
-        .Descent => {
-            if g.t > 1.5 && (go || fresh & (WHISTLE | HELP) != 0) || g.t > 9.0 { g.present(LESSONS) } else if fresh & BACK != 0 { g.to_title() }
-        }
+        .Descent => g.step_descent(fresh, go || fresh & (WHISTLE | HELP) != 0)
         .Ending => {
             g.haunt(2.4)
+            // La campana suena con la frase que la cuenta.
+            if bit_count(g.voices) == LEVEL_COUNT && g.t >= BELL_LINE && g.t - DT < BELL_LINE {
+                let _ = g.world.emit(.Bell, 330.0, 250.0, BELL_REACH, 1.7)
+                g.synth.play(Sfx { cue: .Bell, gain: 0.7, pan: 0.0, pitch: 1.0 })
+            }
             if g.t > 2.0 && (go || fresh & BACK != 0) { g.to_title() }
         }
     }
     for e in std.mem.take(mut g.world.sfx) { g.synth.play(e) }
 }
 
-/// Entre las lecciones y las profundidades: una caída a oscuras.
+/// Entre las lecciones y las profundidades: se silba a la oscuridad, algo contesta, y se baja.
 fn Game.descend(mut g: Game) {
     g.screen = .Descent
     g.world.ghost = true
     g.t = 0.0
+    g.called = -1.0
     g.armed = false
+}
+
+/// Cuándo llega la respuesta, cuándo empieza la caída y cuándo termina, desde el silbido.
+const REPLY: f32 = 1.8
+const DROP: f32 = 5.4
+const LANDING: f32 = 7.6
+
+fn Game.step_descent(mut g: Game, fresh: u32, go: bool) {
+    if fresh & BACK != 0 {
+        g.to_title()
+        return
+    }
+    if g.called < 0.0 {
+        // Aquí espera: el silbido lo da quien juega.
+        if go && g.t > 0.8 {
+            g.called = 0.0
+            g.synth.play(Sfx { cue: .Whistle, gain: 0.7, pan: 0.0, pitch: 1.2 })
+        }
+        return
+    }
+    let was = g.called
+    g.called += DT
+    if was < REPLY && g.called >= REPLY { g.synth.play(Sfx { cue: .Mimic, gain: 0.35, pan: 0.0, pitch: 1.0 }) }
+    if was < DROP && g.called >= DROP { g.synth.play(Sfx { cue: .Fall, gain: 0.6, pan: 0.0, pitch: 1.0 }) }
+    if g.called > LANDING || (go && g.called > REPLY + 1.0) { g.present(LESSONS) }
 }
 
 fn Game.finish(mut g: Game) {
@@ -532,28 +563,48 @@ fn Game.paint_cleared(g: Game, mut px: [u32]) {
     draw_centered(mut px, if g.pad { g.say("A to go on · Y to retry", "A para seguir · Y para repetir") } else { g.say("ENTER to go on · R to retry", "ENTER para seguir · R para repetir") }, 210, 1, DIM, a * (0.6 + 0.4 * (g.t * 3.0).sin()))
 }
 
+/// El segundo en que aparece la segunda frase del final.
+const BELL_LINE: f32 = 2.3
+
 const FINALE: [Text; 4] = [
-    Text { en: "The last voice was yours. You had left it down there.", es: "La última voz era la tuya. La habías dejado abajo." },
-    Text { en: "You say your name out loud. Below, one by one, they remember theirs.", es: "Dices tu nombre en alto. Abajo, uno a uno, recuerdan el suyo." },
-    Text { en: "And for the first time, the dark answers with light.", es: "Y por primera vez, la oscuridad contesta con luz." },
+    Text { en: "All the voices were yours.", es: "Todas las voces eran la tuya." },
+    Text { en: "You ring the bell. Below, one by one, they stop searching.", es: "Tocas la campana. Abajo, uno a uno, dejan de buscar." },
+    Text { en: "The first to come up is your sister. She says your name.", es: "La primera en subir es tu hermana. Dice tu nombre." },
     Text { en: "The end", es: "Fin" },
 ]
 const FAREWELL: [Text; 4] = [
     Text { en: "You come out. Up here it is night as well.", es: "Sales. Arriba también es de noche." },
-    Text { en: "You shout your name, and the echo takes a little too long.", es: "Gritas tu nombre, y el eco tarda un poco de más." },
-    Text { en: "Below, there are voices still waiting for an answer.", es: "Abajo quedan voces que aún esperan respuesta." },
+    Text { en: "The bell is where you left it. You still do not dare.", es: "La campana sigue donde la dejaste. Aún no te atreves." },
+    Text { en: "Below, they are still waiting to hear it.", es: "Abajo, todavía esperan oírla." },
     Text { en: "The end... almost", es: "Fin... casi" },
 ]
 
-/// El ojo cae, y su luz es lo único que hay.
+const CALL: Text = Text { en: "Whistle into the dark.", es: "Silba a la oscuridad." }
+const CALL_KEY: Text = Text { en: "<whistle>", es: "<whistle>" }
+const ANSWER: Text = Text { en: "From below, someone says your name.", es: "Desde abajo, alguien dice tu nombre." }
+
+/// El ojo a oscuras: su silbido baja, la respuesta sube, y él va detrás.
 fn Game.paint_descent(g: Game, mut px: [u32]) {
     let night = Rgb { r: 0.008, g: 0.008, b: 0.02 }
     for y in 0..VIEW_H { for x in 0..VIEW_W { blend(mut px, x, y, night, ease(g.t, 0.0, 0.6)) } }
-    let y = 60.0 + g.t * 26.0
-    for k in 1..9u64 { disc(mut px, 320.0, (y - k.to_f32() * 9.0).max(0.0), 3.4 - k.to_f32() * 0.35, Rgb { r: 0.3, g: 0.5, b: 0.6 }, 0.22 - k.to_f32() * 0.024) }
-    paint_eye(mut px, 320.0, y, 1.0, Spot { x: 0.0, y: 1.0 }, 1.0)
-    draw_centered(mut px, g.say("You know how to listen now.", "Ya sabes escuchar."), 150, 2, PAPER, ease(g.t, 0.6, 1.4) * (1.0 - ease(g.t, 3.6, 4.2)))
-    draw_centered(mut px, g.say("Go down.", "Ahora baja."), 150, 3, PINK, ease(g.t, 4.4, 5.2))
+    let sunk = (g.called - DROP).max(0.0)
+    let y = 120.0 + sunk * sunk * 60.0
+    if g.called >= 0.0 {
+        for k in 0..3u64 {
+            let out = g.called - k.to_f32() * 0.16
+            if out > 0.0 { hoop(mut px, 320.0, 120.0, 8.0 + out * 150.0, Rgb { r: 0.45, g: 0.85, b: 1.0 }, (1.0 - out / 1.8).max(0.0) * 0.8) }
+            let back = g.called - REPLY - k.to_f32() * 0.16
+            if back > 0.0 { hoop(mut px, 320.0, 400.0, 20.0 + back * 170.0, PINK, (1.0 - back / 2.2).max(0.0) * 0.8) }
+        }
+    }
+    if sunk > 0.0 {
+        for k in 1..9u64 { disc(mut px, 320.0, (y - k.to_f32() * 9.0 * sunk.min(1.0)).max(0.0), 3.4 - k.to_f32() * 0.35, Rgb { r: 0.3, g: 0.5, b: 0.6 }, 0.22 - k.to_f32() * 0.024) }
+    }
+    paint_eye(mut px, 320.0, y, 1.6, Spot { x: 0.0, y: ease(g.called, REPLY, REPLY + 0.3) }, ease(g.t, 0.3, 0.9))
+    let asking = if g.called < 0.0 { ease(g.t, 0.8, 1.6) } else { 1.0 - ease(g.called, 0.0, 0.5) }
+    draw_centered(mut px, CALL.pick(g.lang), 190, 2, PAPER, asking)
+    draw_centered(mut px, with_keys(CALL_KEY, g.lang, g.pad), 218, 1, GREEN, asking * (0.55 + 0.45 * (g.t * 3.0).sin()))
+    draw_centered(mut px, ANSWER.pick(g.lang), 190, 2, PINK, ease(g.called, REPLY + 0.2, REPLY + 1.0) * (1.0 - ease(g.called, DROP, DROP + 0.8)))
 }
 
 fn Game.paint_ending(g: Game, mut px: [u32]) {
