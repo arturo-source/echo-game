@@ -397,21 +397,21 @@ fn Game.paint_title(g: Game, mut px: [u32]) {
     let name: view str = LEVELS[g.level].name.pick(g.lang)
     let left = if g.level > 0 { "◄ " } else { "  " }
     let right = if g.level + 1 < g.unlocked { " ►" } else { "  " }
-    draw_centered(mut px, "$left${numeral(g.level)}. $name$right", 256, 2, PAPER, a)
+    draw_centered(mut px, "$left${numeral(g.level)}. $name$right", 236, 2, PAPER, a)
     let blink = 0.55 + 0.45 * (g.t * 3.0).sin()
-    draw_centered(mut px, if g.pad { g.say("A to go in", "A para entrar") } else { g.say("ENTER or click to go in", "ENTER o clic para entrar") }, 284, 1, GREEN, a * blink)
+    draw_centered(mut px, if g.pad { g.say("A to go in", "A para entrar") } else { g.say("ENTER or click to go in", "ENTER o clic para entrar") }, 264, 1, GREEN, a * blink)
     // Un punto por nivel: lleno y rosa si su voz ya se ha encontrado, con cerco el elegido.
     for n in 0..g.unlocked {
         let x = VIEW_W.to_f32() * 0.5 + (n.to_f32() - (g.unlocked - 1).to_f32() * 0.5) * 12.0 + (if g.unlocked > LESSONS { (if n >= LESSONS { 5.0f32 } else { 0.0f32 - 5.0 }) } else { 0.0f32 })
         let got = g.voices >> n.to_u32() & 1u32 == 1u32
-        disc(mut px, x, 304.0, if got { 3.0 } else { 1.5 }, if got { PINK } else { DIM }, a)
-        if n == g.level { hoop(mut px, x, 304.0, 5.0, PAPER, a) }
+        disc(mut px, x, 284.0, if got { 3.0 } else { 1.5 }, if got { PINK } else { DIM }, a)
+        if n == g.level { hoop(mut px, x, 284.0, 5.0, PAPER, a) }
     }
     // Y la voz del elegido, para volver a leerla.
     if g.voices >> g.level.to_u32() & 1u32 == 1u32 {
         let half = text_width(LEVELS[g.level].voice.pick(g.lang), 1).to_f32() * 0.5
-        sprite(mut px, BUBBLE, 320.0 - half - 12.0, 322.0, 1, false, a)
-        draw_centered(mut px, LEVELS[g.level].voice.pick(g.lang), 318, 1, PINK, a)
+        sprite(mut px, BUBBLE, 320.0 - half - 12.0, 304.0, 1, false, a)
+        draw_centered(mut px, LEVELS[g.level].voice.pick(g.lang), 300, 1, PINK, a)
     }
     draw_centered(mut px, if g.pad { BUTTONS.pick(g.lang) } else { KEYS.pick(g.lang) }, 334, 1, DIM, a * 0.85)
     draw_centered(mut px, if g.pad { g.say("Y: español", "Y: English") } else { g.say("L: español · gamepad supported", "L: English · también con mando") }, 344, 1, DIM, a * 0.75)
