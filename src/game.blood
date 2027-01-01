@@ -383,7 +383,7 @@ fn Game.paint_title(g: Game, mut px: [u32]) {
         draw_centered(mut px, LEVELS[g.level].voice.pick(g.lang), 318, 1, PINK, a)
     }
     draw_centered(mut px, if g.pad { BUTTONS.pick(g.lang) } else { KEYS.pick(g.lang) }, 334, 1, DIM, a * 0.85)
-    draw_centered(mut px, if g.pad { g.say("Y: español · best with headphones", "Y: English · mejor con auriculares") } else { g.say("L: español · gamepad supported · best with headphones", "L: English · también con mando · mejor con auriculares") }, 344, 1, DIM, a * 0.75)
+    draw_centered(mut px, if g.pad { g.say("Y: español", "Y: English") } else { g.say("L: español · gamepad supported", "L: English · también con mando") }, 344, 1, DIM, a * 0.75)
 }
 
 const COACH_WALK: Text = Text { en: "Walk with <walk>. Each step lights up a little.", es: "Anda con <walk>. Cada paso ilumina un poco." }
