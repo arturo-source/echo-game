@@ -1,7 +1,7 @@
 /// Ventana, altavoz y mandos de escritorio para Echo, sobre SDL2.
 Package {
     name: "echo-native"
-    version: "0.1.1"
+    version: "0.1.3"
     entry: "echo.native.main"
     deps: [Dep { name: "echo", source: .Path { path: ".." }, allow_ffi: true }]
     caps: [.Env, .Fs, .Stdio]

@@ -2,7 +2,7 @@
 /// Se compila a WebAssembly sin importar nada del anfitrión: ni capacidades ni llamadas externas.
 Package {
     name: "echo"
-    version: "0.1.1"
+    version: "0.1.3"
     src: "src"
     entry: "echo.root"
     caps: []
