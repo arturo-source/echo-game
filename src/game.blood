@@ -422,8 +422,6 @@ pub fn Game.coach(g: Game) -> Text {
     LEVELS[g.level].hint
 }
 
-const GOAL: Text = Text { en: "Find the lost voice, and the exit will open.", es: "Encuentra la voz perdida y se abrirá la salida." }
-
 /// La ficha del principio: el juego espera hasta que se lee.
 fn Game.paint_card(g: Game, mut px: [u32]) {
     let shade = Rgb { r: 0.02, g: 0.03, b: 0.055 }
@@ -451,7 +449,6 @@ fn Game.paint_card(g: Game, mut px: [u32]) {
         draw_centered(mut px, with_keys(level.hint, g.lang, g.pad), 206, 1, PAPER, 1.0)
     }
     draw_centered(mut px, level.hint2.pick(g.lang), 280, 1, DIM, 1.0)
-    draw_centered(mut px, GOAL.pick(g.lang), 298, 1, PINK, 1.0)
     let blink = 0.8 + 0.2 * (g.t * 3.0).sin()
     draw_centered(mut px, if g.pad { g.say("A to play · START to see this again", "A para jugar · START para volver a ver esto") } else { g.say("ENTER to play · H to see this again", "ENTER para jugar · H para volver a ver esto") }, 322, 1, GREEN, blink)
 }

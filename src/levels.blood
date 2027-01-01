@@ -89,10 +89,7 @@ pub const LEVELS: [Level; 16] = [
             en: "Look for the lost voice, the pink speech bubble."
             es: "Busca la voz perdida: el bocadillo rosa."
         }
-        hint2: Text {
-            en: "There is no light here. Only what makes a sound can be seen."
-            es: "Aquí no hay luz. Solo se ve lo que suena."
-        }
+        hint2: BLANK
         voice: Text {
             en: "«The light didn't go out. They ate it.»"
             es: "«La luz no se apagó. Se la comieron.»"
@@ -128,10 +125,7 @@ pub const LEVELS: [Level; 16] = [
             en: "Mind the edges: whistle or throw a stone to see where you step."
             es: "Cuidado con los bordes: silba o lanza una piedra para ver dónde pisas."
         }
-        hint2: Text {
-            en: "The black gaps swallow sound. And everything else."
-            es: "Los huecos negros se tragan el sonido. Y todo lo demás."
-        }
+        hint2: BLANK
         voice: Text {
             en: "«We dropped a stone to learn how deep they had dug. It has not landed yet.»"
             es: "«Tiramos una piedra para saber cuánto habían cavado. Aún no ha sonado.»"
@@ -167,10 +161,7 @@ pub const LEVELS: [Level; 16] = [
             en: "Sneak with <sneak> when you see it breathe. Never let your wave touch it."
             es: "Muévete con sigilo (<sneak>) cuando lo veas respirar. Que tu onda no lo toque."
         }
-        hint2: Text {
-            en: "It goes to the noise, not to you."
-            es: "Irá al lugar del ruido, no a ti."
-        }
+        hint2: BLANK
         voice: Text {
             en: "«They breathe when you breathe. It feels like someone else is there.»"
             es: "«Respiran a la vez que tú. Así parece que hay alguien más.»"
@@ -401,10 +392,7 @@ pub const LEVELS: [Level; 16] = [
             en: "It sleeps in the doorway. Wake it with a stone thrown far from you."
             es: "Duerme en mitad del paso. Despiértalo con una piedra lanzada lejos de ti."
         }
-        hint2: Text {
-            en: "It ignores your steps. A loud noise looses it like an arrow."
-            es: "Ni se inmuta con tus pasos. Un ruido fuerte lo lanza como una flecha."
-        }
+        hint2: BLANK
         voice: Text {
             en: "«This one used to shout in his sleep. Let him sleep.»"
             es: "«Este ya gritaba en sueños cuando era de los nuestros. Dejadlo dormir.»"
