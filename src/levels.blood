@@ -89,13 +89,10 @@ pub const LEVELS: [Level; 16] = [
             en: "Look for the lost voice, the pink speech bubble."
             es: "Busca la voz perdida: el bocadillo rosa."
         }
-        hint2: Text {
-            en: "There is no light here. Only what makes a sound can be seen."
-            es: "Aquí no hay luz. Solo se ve lo que suena."
-        }
+        hint2: BLANK
         voice: Text {
-            en: "«The light didn't go out. They ate it.»"
-            es: "«La luz no se apagó. Se la comieron.»"
+            en: "«The mine went dark with everyone inside. I was up here.»"
+            es: "«La mina se quedó a oscuras con todos dentro. Yo estaba arriba.»"
         }
         stones: 0
         things: [.You, .Voice, .Exit, .Crystal]
@@ -128,13 +125,10 @@ pub const LEVELS: [Level; 16] = [
             en: "Mind the edges: whistle or throw a stone to see where you step."
             es: "Cuidado con los bordes: silba o lanza una piedra para ver dónde pisas."
         }
-        hint2: Text {
-            en: "The black gaps swallow sound. And everything else."
-            es: "Los huecos negros se tragan el sonido. Y todo lo demás."
-        }
+        hint2: BLANK
         voice: Text {
-            en: "«We dropped a stone to learn how deep they had dug. It has not landed yet.»"
-            es: "«Tiramos una piedra para saber cuánto habían cavado. Aún no ha sonado.»"
+            en: "«I dropped a stone to learn how deep they were. It has not landed yet.»"
+            es: "«Tiré una piedra para saber a qué profundidad estaban. Aún no ha sonado.»"
         }
         stones: 4
         things: [.Stone, .Bell, .Abyss, .Nothing]
@@ -167,10 +161,7 @@ pub const LEVELS: [Level; 16] = [
             en: "Sneak with <sneak> when you see it breathe. Never let your wave touch it."
             es: "Muévete con sigilo (<sneak>) cuando lo veas respirar. Que tu onda no lo toque."
         }
-        hint2: Text {
-            en: "It goes to the noise, not to you."
-            es: "Irá al lugar del ruido, no a ti."
-        }
+        hint2: BLANK
         voice: Text {
             en: "«They breathe when you breathe. It feels like someone else is there.»"
             es: "«Respiran a la vez que tú. Así parece que hay alguien más.»"
@@ -289,8 +280,8 @@ pub const LEVELS: [Level; 16] = [
             es: "Si no te mueves, no suenas."
         }
         voice: Text {
-            en: "«The one pacing back and forth kept watch with us. He still does.»"
-            es: "«Ese que va y viene hacía la ronda con nosotros. Aún la hace.»"
+            en: "«The one pacing back and forth walks like Tomás, the watchman. He still does his rounds.»"
+            es: "«Ese que va y viene anda como Tomás, el sereno. Aún hace la ronda.»"
         }
         stones: 0
         things: [.Patrol, .Nothing, .Nothing, .Nothing]
@@ -328,8 +319,8 @@ pub const LEVELS: [Level; 16] = [
             es: "Mientras están allí arriba, no están aquí abajo."
         }
         voice: Text {
-            en: "«We rang it to come home. That is why they still come.»"
-            es: "«La tocábamos para volver a casa. Por eso aún acuden.»"
+            en: "«I used to ring the bell to bring them home. That is why they still come.»"
+            es: "«Yo tocaba la campana para que volvieran a casa. Por eso aún acuden.»"
         }
         stones: 2
         things: [.Bell, .Nothing, .Nothing, .Nothing]
@@ -367,8 +358,8 @@ pub const LEVELS: [Level; 16] = [
             es: "Hoy no tienes piedras. Tienes una segunda boca."
         }
         voice: Text {
-            en: "«I taught it my name, in case I forgot. Now it calls me at night.»"
-            es: "«Le enseñé mi nombre, por si yo lo olvidaba. Ahora me llama por las noches.»"
+            en: "«My sister taught the parrot my name. It still says it. She does not.»"
+            es: "«Mi hermana le enseñó mi nombre al loro. Él aún lo dice. Ella no.»"
         }
         stones: 0
         things: [.Mimic, .Nothing, .Nothing, .Nothing]
@@ -401,13 +392,10 @@ pub const LEVELS: [Level; 16] = [
             en: "It sleeps in the doorway. Wake it with a stone thrown far from you."
             es: "Duerme en mitad del paso. Despiértalo con una piedra lanzada lejos de ti."
         }
-        hint2: Text {
-            en: "It ignores your steps. A loud noise looses it like an arrow."
-            es: "Ni se inmuta con tus pasos. Un ruido fuerte lo lanza como una flecha."
-        }
+        hint2: BLANK
         voice: Text {
-            en: "«This one used to shout in his sleep. Let him sleep.»"
-            es: "«Este ya gritaba en sueños cuando era de los nuestros. Dejadlo dormir.»"
+            en: "«This one already shouted in his sleep as a child. Let him sleep.»"
+            es: "«Este ya gritaba en sueños de pequeño. Dejadlo dormir.»"
         }
         stones: 2
         things: [.Sleeper, .Crystal, .Nothing, .Nothing]
@@ -482,8 +470,8 @@ pub const LEVELS: [Level; 16] = [
             es: "Una boca se lo cuenta a la siguiente."
         }
         voice: Text {
-            en: "«I went down following my own name. Many mouths were saying it.»"
-            es: "«Bajé siguiendo mi propio nombre. Lo decían muchas bocas.»"
+            en: "«I went down following my name. Many mouths were saying it, and none was my sister's.»"
+            es: "«Bajé siguiendo mi nombre. Lo decían muchas bocas, y ninguna era la de mi hermana.»"
         }
         stones: 0
         things: [.Nothing, .Nothing, .Nothing, .Nothing]
@@ -518,8 +506,8 @@ pub const LEVELS: [Level; 16] = [
             es: "En algún sitio tiene que dormir."
         }
         voice: Text {
-            en: "«The dark gave them no teeth. It took their eyes.»"
-            es: "«La oscuridad no les dio dientes. Les quitó los ojos.»"
+            en: "«The dark took their eyes. They cling to whatever makes a sound, and do not let go.»"
+            es: "«La oscuridad les quitó los ojos. Se agarran a lo que suena y no lo sueltan.»"
         }
         stones: 4
         things: [.Nothing, .Nothing, .Nothing, .Nothing]
@@ -554,8 +542,8 @@ pub const LEVELS: [Level; 16] = [
             es: "Lo que da en la campana, rebota."
         }
         voice: Text {
-            en: "«Each of us went down with one thing. I went down with my voice.»"
-            es: "«Cada uno bajó con una sola cosa. Yo bajé con mi voz.»"
+            en: "«That night I heard them coming up. I was afraid, and I did not ring the bell.»"
+            es: "«Aquella noche los oí subir. Me dio miedo, y no toqué la campana.»"
         }
         stones: 1
         things: [.Nothing, .Nothing, .Nothing, .Nothing]
@@ -626,8 +614,8 @@ pub const LEVELS: [Level; 16] = [
             es: "Mira una vez. Luego, recuerda."
         }
         voice: Text {
-            en: "«So as not to become like them, I stopped talking. I only watched.»"
-            es: "«Para no volverme como ellos, dejé de hablar. Solo miraba.»"
+            en: "«I have not spoken since. I only watch.»"
+            es: "«Desde entonces no he vuelto a hablar. Solo miro.»"
         }
         stones: 0
         things: [.Nothing, .Nothing, .Nothing, .Nothing]
@@ -662,8 +650,8 @@ pub const LEVELS: [Level; 16] = [
             es: "Primero, el camino. Después, el ruido."
         }
         voice: Text {
-            en: "«The whistle was what was left of your voice. Go home, and ring the bell.»"
-            es: "«El silbido era lo que quedaba de tu voz. Vuelve a casa y toca la campana.»"
+            en: "«Ring the bell. This time, ring it.»"
+            es: "«Toca la campana. Esta vez, tócala.»"
         }
         stones: 3
         things: [.Nothing, .Nothing, .Nothing, .Nothing]

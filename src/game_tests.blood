@@ -147,8 +147,12 @@ test "consejos y fichas caben en la pantalla, con teclado y con mando, y todo se
         for pad in [false, true] {
             for t in COACHING { assert text_width(with_keys(t, l, pad), 1) <= 546 }
             assert text_width(KEYS.pick(l), 1) <= VIEW_W && text_width(BUTTONS.pick(l), 1) <= VIEW_W
+            for t in FINALE { assert text_width(t.pick(l), 1) <= VIEW_W }
+            for t in FAREWELL { assert text_width(t.pick(l), 1) <= VIEW_W }
+            assert text_width(CALL.pick(l), 2) <= VIEW_W && text_width(ANSWER.pick(l), 2) <= VIEW_W
             for n in 0..LEVEL_COUNT {
                 let level = LEVELS[n]
+                assert text_width(level.voice.pick(l), 1) <= 600
                 // Las pistas no pisan las piedras ni el medidor.
                 for t in [level.hint, level.hint2] {
                     let s = with_keys(t, l, pad)
@@ -185,9 +189,15 @@ test "tras las lecciones se baja a las profundidades, que no llevan ficha" {
     press(mut g, 0, 60)
     press(mut g, CONFIRM, 1)
     assert g.screen == .Descent && g.unlocked == 11
-    press(mut g, 0, 100)
+    // La oscuridad espera al silbido; luego contesta y se baja solo.
+    press(mut g, 0, 1200)
+    assert g.screen == .Descent
     g.paint(mut px)
-    press(mut g, CONFIRM, 1)
+    press(mut g, WHISTLE, 1)
+    press(mut g, 0, 200)
+    assert g.screen == .Descent
+    g.paint(mut px)
+    press(mut g, 0, 300)
     assert g.screen == .Play && g.level == 10 && g.world.deep
 }
 

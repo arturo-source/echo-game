@@ -9,6 +9,7 @@ while IFS= read -r line; do
     case "$line" in
         @@WASM@@) base64 -w 100 build/echo.wasm 2>/dev/null || base64 -b 100 -i build/echo.wasm ;;
         @@NOTICES@@) cat LICENSE; echo; cat THIRD-PARTY-NOTICES.md ;;
+        @@ICON@@) printf '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,%s">\n' "$(base64 < assets/icon.svg | tr -d '\n')" ;;
         @@HOST@@) cat web/host.js ;;
         *) printf '%s\n' "$line" ;;
     esac

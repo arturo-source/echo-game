@@ -22,11 +22,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang-19 lld-19 libsdl2-dev
-          # Clang 18, the default here, rejects the code Blood 0.0.19 emits for WebAssembly.
+          # Clang 18, the default here, rejected the code Blood 0.0.19 emitted for WebAssembly.
           echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
 
       # Installs the version pinned in workspace.blood.
-      - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.19
+      - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.30
 
       # One after another: Blood cancels a command when another starts in the same workspace.
       - run: blood check
